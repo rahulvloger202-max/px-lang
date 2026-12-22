@@ -1,0 +1,4 @@
+# RK Official Package: rk/colors
+let CLR_PRIMARY = "#2563eb"
+let CLR_DARK = "#0b1120"
+let CLR_ACCENT = "#38bdf8"
