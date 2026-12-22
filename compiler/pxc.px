@@ -13,6 +13,7 @@ tp = 0
 brkStacks = []
 cntStacks = []
 seqId = 0
+argShift = 0
 
 fn addConst(tag, val)
   let i = 0
@@ -74,8 +75,15 @@ fn indentOf(raw)
 fn isSkipLine(tr)
   if len(tr) == 0: return true
   if startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "*"): return true
-  if startsWith(tr, "console ") or startsWith(tr, "app ") or startsWith(tr, "web ") or startsWith(tr, "server ") or startsWith(tr, "allow "): return true
+  if startsWith(tr, "console ") or startsWith(tr, "app ") or startsWith(tr, "web ") or startsWith(tr, "server ") or startsWith(tr, "allow ") or startsWith(tr, "use "): return true
   return false
+
+fn hexVal(ch)
+  let c = ord(ch)
+  if c >= 48 and c <= 57: return c - 48
+  if c >= 65 and c <= 70: return c - 55
+  if c >= 97 and c <= 102: return c - 87
+  return -1
 
 fn tokenizeLine(raw)
   let out = []
@@ -86,27 +94,35 @@ fn tokenizeLine(raw)
     if ch == " " or ch == "\t" or ch == "\r"
       i += 1
       continue
-    if ch == "#"
-      break
-    if ch == "/" and i + 1 < n and raw[i + 1] == "/"
-      break
+    if ch == "#": break
+    if ch == "/" and i + 1 < n and raw[i + 1] == "/": break
     if ch == "\"" or ch == "'"
       let q = ch
       i += 1
-      let s = ""
+      let st = ""
       while i < n and raw[i] != q
         if raw[i] == "\\" and i + 1 < n
           i += 1
           let ec = raw[i]
-          if ec == "n": s += "\n"
-          elif ec == "t": s += "\t"
-          elif ec == "r": s += "\r"
-          else: s += ec
+          if ec == "n": st += "\n"
+          elif ec == "t": st += "\t"
+          elif ec == "r": st += "\r"
+          else: st += ec
         else
-          s += raw[i]
+          st += raw[i]
         i += 1
       if i < n: i += 1
-      out.add(["k": "STR", "v": s])
+      out.add(["k": "STR", "v": st])
+      continue
+    if ch == "0" and i + 1 < n and (raw[i + 1] == "x" or raw[i + 1] == "X")
+      i += 2
+      let hv = 0
+      while i < n
+        let d = hexVal(raw[i])
+        if d < 0: break
+        hv = hv * 16 + d
+        i += 1
+      out.add(["k": "NUM", "v": toText(hv)])
       continue
     if str.isDigit(ch)
       let st = i
@@ -114,15 +130,15 @@ fn tokenizeLine(raw)
         i += 1
       out.add(["k": "NUM", "v": substr(raw, st, i)])
       continue
-    if str.isAlpha(ch)
+    if str.isAlpha(ch) or ch == "_"
       let st = i
-      while i < n and (str.isAlpha(raw[i]) or str.isDigit(raw[i]))
+      while i < n and (str.isAlpha(raw[i]) or str.isDigit(raw[i]) or raw[i] == "_")
         i += 1
       out.add(["k": "ID", "v": substr(raw, st, i)])
       continue
     if i + 1 < n
       let two = substr(raw, i, i + 2)
-      if two == "==" or two == "!=" or two == "<=" or two == ">=" or two == ".." or two == "+=" or two == "-=" or two == "*=" or two == "/="
+      if two == "==" or two == "!=" or two == "<=" or two == ">=" or two == ".." or two == "+=" or two == "-=" or two == "*=" or two == "/=" or two == "<<" or two == ">>"
         out.add(["k": "OP", "v": two])
         i += 2
         continue
@@ -146,7 +162,10 @@ fn pkV2()
   if tp + 1 < len(toks): return toks[tp + 1]["v"]
   return ""
 
-fn parsePrimary(ln)
+fn isModName(v)
+  return v == "str" or v == "bin" or v == "cli" or v == "file" or v == "fs" or v == "sys" or v == "sh" or v == "math" or v == "json"
+
+fn parseAtom(ln)
   let k = pkK()
   let v = pkV()
   if k == "NUM"
@@ -159,8 +178,42 @@ fn parsePrimary(ln)
     return
   if k == "OP" and v == "("
     tp += 1
-    parseOr(ln)
-    if pkV() == ")": tp += 1
+    parseTernary(ln)
+    if pkK() == "OP" and pkV() == ")": tp += 1
+    return
+  if k == "OP" and v == "["
+    tp += 1
+    if pkK() == "OP" and pkV() == "]"
+      tp += 1
+      emit(0x40, 0, 0, 0, ln)
+      return
+    if pkK() == "OP" and pkV() == ":" and pkK2() == "OP" and pkV2() == "]"
+      tp += 2
+      emit(0x41, 0, 0, 0, ln)
+      return
+    parseTernary(ln)
+    if pkK() == "OP" and pkV() == ":"
+      tp += 1
+      parseTernary(ln)
+      let mcnt = 1
+      while pkK() == "OP" and pkV() == ","
+        tp += 1
+        if pkK() == "OP" and pkV() == "]": break
+        parseTernary(ln)
+        if pkK() == "OP" and pkV() == ":": tp += 1
+        parseTernary(ln)
+        mcnt += 1
+      if pkK() == "OP" and pkV() == "]": tp += 1
+      emit(0x41, mcnt, 0, 0, ln)
+      return
+    let lcnt = 1
+    while pkK() == "OP" and pkV() == ","
+      tp += 1
+      if pkK() == "OP" and pkV() == "]": break
+      parseTernary(ln)
+      lcnt += 1
+    if pkK() == "OP" and pkV() == "]": tp += 1
+    emit(0x40, lcnt, 0, 0, ln)
     return
   if k == "ID"
     tp += 1
@@ -173,33 +226,58 @@ fn parsePrimary(ln)
     if v == "null" or v == "khali"
       emit(0x01, addConst(0, null), 0, 0, ln)
       return
-    if pkV() == "."
+    if isModName(v) and pkK() == "OP" and pkV() == "."
       tp += 1
       let meth = pkV()
-      tp += 1
+      if pkK() != "EOF": tp += 1
       let argc = 0
-      if pkV() == "("
+      if pkK() == "OP" and pkV() == "("
         tp += 1
-        while pkK() != "EOF" and pkV() != ")"
-          parseOr(ln)
+        while pkK() != "EOF" and not (pkK() == "OP" and pkV() == ")")
+          parseTernary(ln)
           argc += 1
-          if pkV() == ",": tp += 1
-        if pkV() == ")": tp += 1
+          if pkK() == "OP" and pkV() == ",": tp += 1
+        if pkK() == "OP" and pkV() == ")": tp += 1
       emit(0x53, addConst(4, v), addConst(4, meth), argc, ln)
       return
-    if pkV() == "("
+    if pkK() == "OP" and pkV() == "("
       tp += 1
       let argc = 0
-      while pkK() != "EOF" and pkV() != ")"
-        parseOr(ln)
+      while pkK() != "EOF" and not (pkK() == "OP" and pkV() == ")")
+        parseTernary(ln)
         argc += 1
-        if pkV() == ",": tp += 1
-      if pkV() == ")": tp += 1
+        if pkK() == "OP" and pkV() == ",": tp += 1
+      if pkK() == "OP" and pkV() == ")": tp += 1
       emit(0x51, addConst(4, v), argc, 0, ln)
       return
     emit(0x04, addConst(4, v), 0, 0, ln)
     return
+  if pkK() != "EOF": tp += 1
   emit(0x01, addConst(0, null), 0, 0, ln)
+
+fn parsePrimary(ln)
+  parseAtom(ln)
+  while pkK() == "OP"
+    if pkV() == "["
+      tp += 1
+      parseTernary(ln)
+      if pkK() == "OP" and pkV() == "]": tp += 1
+      emit(0x43, 0, 0, 0, ln)
+    elif pkV() == "."
+      tp += 1
+      let meth = pkV()
+      if pkK() != "EOF": tp += 1
+      let argc = 0
+      if pkK() == "OP" and pkV() == "("
+        tp += 1
+        while pkK() != "EOF" and not (pkK() == "OP" and pkV() == ")")
+          parseTernary(ln)
+          argc += 1
+          if pkK() == "OP" and pkV() == ",": tp += 1
+        if pkK() == "OP" and pkV() == ")": tp += 1
+      emit(0x52, addConst(4, meth), argc, 0, ln)
+    else
+      break
 
 fn parseUnary(ln)
   let k = pkK()
@@ -213,6 +291,11 @@ fn parseUnary(ln)
     tp += 1
     parseUnary(ln)
     emit(0x16, 0, 0, 0, ln)
+    return
+  if k == "OP" and v == "~"
+    tp += 1
+    parseUnary(ln)
+    emit(0x17, 0, 0, 0, ln)
     return
   parsePrimary(ln)
 
@@ -235,12 +318,21 @@ fn parseAdd(ln)
     if opv == "+": emit(0x10, 0, 0, 0, ln)
     else: emit(0x11, 0, 0, 0, ln)
 
-fn parseCmp(ln)
+fn parseShift(ln)
   parseAdd(ln)
-  while pkK() == "OP" and (pkV() == "<" or pkV() == "<=" or pkV() == ">" or pkV() == ">=")
+  while pkK() == "OP" and (pkV() == "<<" or pkV() == ">>")
     let opv = pkV()
     tp += 1
     parseAdd(ln)
+    if opv == "<<": emit(0x1B, 0, 0, 0, ln)
+    else: emit(0x1C, 0, 0, 0, ln)
+
+fn parseCmp(ln)
+  parseShift(ln)
+  while pkK() == "OP" and (pkV() == "<" or pkV() == "<=" or pkV() == ">" or pkV() == ">=")
+    let opv = pkV()
+    tp += 1
+    parseShift(ln)
     if opv == "<": emit(0x22, 0, 0, 0, ln)
     elif opv == "<=": emit(0x23, 0, 0, 0, ln)
     elif opv == ">": emit(0x24, 0, 0, 0, ln)
@@ -255,12 +347,33 @@ fn parseEq(ln)
     if opv == "==": emit(0x20, 0, 0, 0, ln)
     else: emit(0x21, 0, 0, 0, ln)
 
-fn parseAnd(ln)
+fn parseBitAnd(ln)
   parseEq(ln)
+  while pkK() == "OP" and pkV() == "&"
+    tp += 1
+    parseEq(ln)
+    emit(0x18, 0, 0, 0, ln)
+
+fn parseBitXor(ln)
+  parseBitAnd(ln)
+  while pkK() == "OP" and pkV() == "^"
+    tp += 1
+    parseBitAnd(ln)
+    emit(0x1A, 0, 0, 0, ln)
+
+fn parseBitOr(ln)
+  parseBitXor(ln)
+  while pkK() == "OP" and pkV() == "|"
+    tp += 1
+    parseBitXor(ln)
+    emit(0x19, 0, 0, 0, ln)
+
+fn parseAnd(ln)
+  parseBitOr(ln)
   while pkK() == "ID" and (pkV() == "and" or pkV() == "aur")
     tp += 1
     let jf1 = emit(0x31, 0, 0, 0, ln)
-    parseEq(ln)
+    parseBitOr(ln)
     let jf2 = emit(0x31, 0, 0, 0, ln)
     emit(0x01, addConst(1, true), 0, 0, ln)
     let jEnd = emit(0x30, 0, 0, 0, ln)
@@ -285,12 +398,24 @@ fn parseOr(ln)
     emit(0x01, addConst(1, true), 0, 0, ln)
     patchA1(jEnd, len(curOps))
 
+fn parseTernary(ln)
+  parseOr(ln)
+  if pkK() == "OP" and pkV() == "?"
+    tp += 1
+    let jf = emit(0x31, 0, 0, 0, ln)
+    parseTernary(ln)
+    let je = emit(0x30, 0, 0, 0, ln)
+    patchA1(jf, len(curOps))
+    if pkK() == "OP" and pkV() == ":": tp += 1
+    parseTernary(ln)
+    patchA1(je, len(curOps))
+
 fn compileExprToks(etoks, ln)
   let sToks = toks
   let sTp = tp
   toks = etoks
   tp = 0
-  parseOr(ln)
+  parseTernary(ln)
   toks = sToks
   tp = sTp
 
@@ -304,12 +429,17 @@ fn sliceToks(arr, st, en)
 
 fn findTopColon(arr)
   let d = 0
+  let q = 0
   let i = 0
   while i < len(arr)
-    let v = arr[i]["v"]
-    if v == "(": d += 1
-    elif v == ")": d -= 1
-    elif v == ":" and d == 0: return i
+    if arr[i]["k"] == "OP"
+      let v = arr[i]["v"]
+      if v == "(" or v == "[": d += 1
+      elif v == ")" or v == "]": d -= 1
+      elif v == "?" and d == 0: q += 1
+      elif v == ":" and d == 0
+        if q > 0: q -= 1
+        else: return i
     i += 1
   return -1
 
@@ -317,10 +447,11 @@ fn findTopTok(arr, val)
   let d = 0
   let i = 0
   while i < len(arr)
-    let v = arr[i]["v"]
-    if v == "(": d += 1
-    elif v == ")": d -= 1
-    elif v == val and d == 0: return i
+    if arr[i]["k"] == "OP"
+      let v = arr[i]["v"]
+      if v == "(" or v == "[": d += 1
+      elif v == ")" or v == "]": d -= 1
+      elif v == val and d == 0: return i
     i += 1
   return -1
 
@@ -375,6 +506,27 @@ fn compileSimpleToks(stoks, ln, inFn)
       else: emit(0x13, 0, 0, 0, ln)
       emit(0x05, nc, 0, 0, ln)
       return
+  let eqi = findTopTok(stoks, "=")
+  if eqi > 2 and stoks[eqi - 1]["k"] == "OP" and stoks[eqi - 1]["v"] == "]"
+    let bd = 0
+    let bi = eqi - 1
+    let ob = -1
+    while bi >= 0
+      if stoks[bi]["k"] == "OP"
+        let bv = stoks[bi]["v"]
+        if bv == "]": bd += 1
+        elif bv == "["
+          bd -= 1
+          if bd == 0
+            ob = bi
+            break
+      bi -= 1
+    if ob > 0
+      compileExprToks(sliceToks(stoks, 0, ob), ln)
+      compileExprToks(sliceToks(stoks, ob + 1, eqi - 1), ln)
+      compileExprToks(sliceToks(stoks, eqi + 1, len(stoks)), ln)
+      emit(0x44, 0, 0, 0, ln)
+      return
   compileExprToks(stoks, ln)
   emit(0x02, 0, 0, 0, ln)
 
@@ -418,10 +570,15 @@ fn compileBlock(lines, startIdx, endIdx, inFn)
       let fnName = ltoks[1]["v"]
       let params = []
       let pi = 2
-      if pi < len(ltoks) and ltoks[pi]["v"] == "("
+      if pi < len(ltoks) and ltoks[pi]["k"] == "OP" and ltoks[pi]["v"] == "("
         pi += 1
-        while pi < len(ltoks) and ltoks[pi]["v"] != ")"
-          if ltoks[pi]["k"] == "ID"
+        let skipDef = false
+        while pi < len(ltoks) and not (ltoks[pi]["k"] == "OP" and ltoks[pi]["v"] == ")")
+          if ltoks[pi]["k"] == "OP" and ltoks[pi]["v"] == ","
+            skipDef = false
+          elif ltoks[pi]["k"] == "OP" and ltoks[pi]["v"] == "="
+            skipDef = true
+          elif not skipDef and ltoks[pi]["k"] == "ID"
             params.add(ltoks[pi]["v"])
           pi += 1
       let bEnd = findBlockEnd(lines, i + 1, ind)
@@ -762,14 +919,35 @@ fn vmCallMod(mName, meth, args)
   if mName == "file" or mName == "fs"
     if meth == "read" and len(args) > 0: return file.read(args[0])
     if meth == "write" and len(args) > 1: return file.write(args[0], args[1])
+    if meth == "readBytes" and len(args) > 0: return file.readBytes(args[0])
+    if meth == "writeBytes" and len(args) > 1: return file.writeBytes(args[0], args[1])
     if meth == "exists" and len(args) > 0: return file.exists(args[0])
     if meth == "cwd": return file.cwd()
+  if mName == "str"
+    if meth == "isDigit" and len(args) > 0: return str.isDigit(args[0])
+    if meth == "isAlpha" and len(args) > 0: return str.isAlpha(args[0])
+    if meth == "lines" and len(args) > 0: return str.lines(args[0])
+  if mName == "bin"
+    if meth == "u32be" and len(args) > 0: return bin.u32be(args[0])
+    if meth == "strBytes" and len(args) > 0: return bin.strBytes(args[0])
+  if mName == "cli"
+    if meth == "arg" and len(args) > 0
+      return cli.arg(toNum(args[0]) + argShift, len(args) > 1 ? args[1] : "")
   if mName == "sys" or mName == "sh"
     if meth == "os": return sys.os()
     if meth == "arch": return sys.arch()
     if meth == "time": return sys.time()
     if (meth == "run" or meth == "shell") and len(args) > 0: return sys.run(args[0])
     if meth == "exit": sys.exit(len(args) > 0 ? toNum(args[0]) : 0)
+  return null
+
+fn vmCallMethod(obj, meth, args)
+  if meth == "add" or meth == "push" or meth == "append"
+    if len(args) > 0: obj.add(args[0])
+    return null
+  if meth == "pop": return obj.pop()
+  if meth == "has": return len(args) > 0 ? obj.has(args[0]) : false
+  if meth == "len": return len(obj)
   return null
 
 fn vmCallName(vm, fnName, args)
@@ -849,6 +1027,28 @@ fn vmExec(vm, ops, env)
       stack.add(0 - toNum(stack.pop()))
     elif op == 0x16
       stack.add(not stack.pop())
+    elif op == 0x17
+      stack.add(-1 - toNum(stack.pop()))
+    elif op == 0x18
+      let r = toNum(stack.pop())
+      let l = toNum(stack.pop())
+      stack.add(l & r)
+    elif op == 0x19
+      let r = toNum(stack.pop())
+      let l = toNum(stack.pop())
+      stack.add(l | r)
+    elif op == 0x1A
+      let r = toNum(stack.pop())
+      let l = toNum(stack.pop())
+      stack.add((l | r) - (l & r))
+    elif op == 0x1B
+      let r = toNum(stack.pop())
+      let l = toNum(stack.pop())
+      stack.add(l << r)
+    elif op == 0x1C
+      let r = toNum(stack.pop())
+      let l = toNum(stack.pop())
+      stack.add(l >> r)
     elif op == 0x20
       let r = stack.pop()
       let l = stack.pop()
@@ -879,6 +1079,55 @@ fn vmExec(vm, ops, env)
       if not stack.pop(): ip = a1
     elif op == 0x32
       if stack.pop(): ip = a1
+    elif op == 0x40
+      let lst = []
+      let base = len(stack) - a1
+      let ai = 0
+      while ai < a1
+        lst.add(stack[base + ai])
+        ai += 1
+      ai = 0
+      while ai < a1
+        stack.pop()
+        ai += 1
+      stack.add(lst)
+    elif op == 0x41
+      let mp = [:]
+      let cnt2 = a1 * 2
+      let base = len(stack) - cnt2
+      let ai = 0
+      while ai < a1
+        let mk = stack[base + ai * 2]
+        let mv = stack[base + ai * 2 + 1]
+        mp[mk] = mv
+        ai += 1
+      ai = 0
+      while ai < cnt2
+        stack.pop()
+        ai += 1
+      stack.add(mp)
+    elif op == 0x43
+      let idx = stack.pop()
+      let obj = stack.pop()
+      stack.add(obj[idx])
+    elif op == 0x44
+      let val = stack.pop()
+      let idx = stack.pop()
+      let obj = stack.pop()
+      obj[idx] = val
+    elif op == 0x52
+      let args = []
+      let base = len(stack) - a2
+      let ai = 0
+      while ai < a2
+        args.add(stack[base + ai])
+        ai += 1
+      ai = 0
+      while ai < a2
+        stack.pop()
+        ai += 1
+      let obj = stack.pop()
+      stack.add(vmCallMethod(obj, cs[a1], args))
     elif op == 0x51
       let args = []
       let base = len(stack) - a2
@@ -944,6 +1193,7 @@ if cmd == "runb"
   if p == "" or not file.exists(p)
     print "[ERROR] File not found: " + p
     sys.exit(1)
+  argShift = 2
   runDecoded(decodePxb(file.readBytes(p)))
   sys.exit(0)
 
