@@ -326,11 +326,11 @@ public final class PxBytecode {
             int cCount = dis.readInt();
             for (int i = 0; i < cCount; i++) {
                 int tag = dis.readUnsignedByte();
-                if (tag == CONST_NULL) m.addConst(null);
-                else if (tag == CONST_BOOL) m.addConst(Boolean.valueOf(dis.readBoolean()));
-                else if (tag == CONST_INT) m.addConst(Long.valueOf(dis.readLong()));
-                else if (tag == CONST_DEC) m.addConst(Double.valueOf(dis.readDouble()));
-                else m.addConst(readStr(dis));
+                if (tag == CONST_NULL) m.constants.add(null);
+                else if (tag == CONST_BOOL) m.constants.add(Boolean.valueOf(dis.readBoolean()));
+                else if (tag == CONST_INT) m.constants.add(Long.valueOf(dis.readLong()));
+                else if (tag == CONST_DEC) m.constants.add(Double.valueOf(dis.readDouble()));
+                else m.constants.add(readStr(dis));
             }
 
             m.topLevel = Chunk.readFrom(dis);
