@@ -1,0 +1,16 @@
+console "PX v2.0 Native Speed Test"
+use "rk/math"
+
+kaam doubleIt(n)
+  return n * 2
+
+let x = clamp(150, 0, 100)
+let sq = square(12)
+dikhao "Clamped: ", x
+dikhao "Square(12): ", sq
+dikhao "Double(21): ", doubleIt(21)
+
+let total = 0
+for i in 1..100000001
+  total += i
+dikhao "10 Crore Sum: ", total
