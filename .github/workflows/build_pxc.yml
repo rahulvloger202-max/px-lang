@@ -44,7 +44,10 @@ jobs:
           # 2. Android ARM64 (Direct run in PrimX pxp$)
           NDK_CXX=$(find "${ANDROID_NDK_LATEST_HOME:-/usr/local/lib/android/sdk/ndk}" -name "aarch64-linux-android28-clang++" 2>/dev/null | head -n 1)
           if [ -n "$NDK_CXX" ]; then
-            "$NDK_CXX" -std=c++17 -O2 -static-libstdc++ -pthread "$CPP_FILE" -o build/pxc-android-arm64
+            "$NDK_CXX" -std=c++17 -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -static-libstdc++ -pthread "$CPP_FILE" -o build/pxc-android-arm64
+            NDK_STRIP="$(dirname "$NDK_CXX")/llvm-strip"
+            [ -x "$NDK_STRIP" ] && "$NDK_STRIP" --strip-all build/pxc-android-arm64 || true
+            gzip -9kc build/pxc-android-arm64 > build/pxc-android-arm64.gz
           fi
 
           # 3. Windows x64 (.exe)
@@ -66,7 +69,7 @@ jobs:
         run: |
           TAG="px-latest"
           FILES=""
-          for f in build/pxc.jar build/pxc-android-arm64 build/pxc-linux-x64 build/pxc-windows-x64.exe; do
+          for f in build/pxc.jar build/pxc-android-arm64 build/pxc-android-arm64.gz build/pxc-linux-x64 build/pxc-windows-x64.exe; do
             [ -f "$f" ] && FILES="$FILES $f"
           done
           if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
