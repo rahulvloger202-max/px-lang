@@ -1962,14 +1962,270 @@ fn listPkgs()
     i += 1
   return 0
 
+# ==================== MULTIVERSE V2.0 (REAL IMPORTS + NATIVE AOT ENGINE) ====================
+
+fn mvPop(arr)
+  let out = []
+  let i = 0
+  let n = len(arr) - 1
+  while i < n
+    out.add(arr[i])
+    i += 1
+  return out
+
+fn mvHas(arr, val)
+  let i = 0
+  while i < len(arr)
+    if arr[i] == val: return true
+    i += 1
+  return false
+
+fn mvRepl(s, old, nw)
+  let out = ""
+  let i = 0
+  let n = len(s)
+  let m = len(old)
+  if m == 0: return s
+  while i < n
+    if i + m <= n and substr(s, i, i + m) == old
+      out += nw
+      i += m
+    else
+      out += s[i]
+      i += 1
+  return out
+
+fn mvIndent(line)
+  let i = 0
+  let ind = 0
+  let n = len(line)
+  while i < n
+    if line[i] == " ": ind += 1
+    elif line[i] == "\t": ind += 2
+    else: return ind
+    i += 1
+  return ind
+
+fn preprocessImports(src)
+  let lines = str.lines(src)
+  let seen = []
+  let out = ""
+  let i = 0
+  let tr = ""
+  let q = []
+  let pkg = ""
+  let p1 = ""
+  let p2 = ""
+  let fp = ""
+  while i < len(lines)
+    tr = mvTrim(lines[i])
+    if startsWith(tr, "use \"")
+      q = mvQuotes(tr)
+      if len(q) > 0
+        pkg = q[0]
+        if not mvHas(seen, pkg)
+          seen.add(pkg)
+          p1 = "px_packages/" + mvSlug(pkg) + ".px"
+          p2 = pkg
+          fp = ""
+          if file.exists(p1): fp = p1
+          elif file.exists(p2): fp = p2
+          elif file.exists(p2 + ".px"): fp = p2 + ".px"
+          if fp != ""
+            out += file.read(fp) + "\n"
+          else
+            print "[WARN] Package not installed: " + pkg + " (run: pxc install " + pkg + ")"
+    else
+      out += lines[i] + "\n"
+    i += 1
+  return out
+
+fn mvCExpr(e)
+  let r = mvTrim(e)
+  r = mvRepl(r, " and ", " && ")
+  r = mvRepl(r, " or ", " || ")
+  if startsWith(r, "not "): r = "!(" + substr(r, 4, len(r)) + ")"
+  r = mvRepl(r, " not ", " !")
+  return r
+
+fn mvEmitPrint(rest, strVars, fltVars)
+  let r = mvTrim(rest)
+  let cp = -1
+  if startsWith(r, "\""): cp = mvFind(r, "\",", 0)
+  if cp > 0
+    let p1 = substr(r, 0, cp + 1)
+    let p2 = mvTrim(substr(r, cp + 2, len(r)))
+    if startsWith(p2, "\"") or mvHas(strVars, p2): return "printf(\"%s%s\\n\", " + p1 + ", " + p2 + ");"
+    if mvHas(fltVars, p2): return "printf(\"%s%g\\n\", " + p1 + ", (double)(" + p2 + "));"
+    return "printf(\"%s%lld\\n\", " + p1 + ", (long long)(" + p2 + "));"
+  if startsWith(r, "\"") or mvHas(strVars, r): return "printf(\"%s\\n\", " + r + ");"
+  if mvHas(fltVars, r): return "printf(\"%g\\n\", (double)(" + r + "));"
+  return "printf(\"%lld\\n\", (long long)(" + r + "));"
+
+fn mvSimpleCStmt(tr, strVars, fltVars)
+  if startsWith(tr, "print "): return mvEmitPrint(substr(tr, 6, len(tr)), strVars, fltVars)
+  if startsWith(tr, "dikhao "): return mvEmitPrint(substr(tr, 7, len(tr)), strVars, fltVars)
+  if tr == "return": return "return 0;"
+  if startsWith(tr, "return "): return "return (" + mvCExpr(substr(tr, 7, len(tr))) + ");"
+  if tr == "break" or tr == "ruko": return "break;"
+  if tr == "continue" or tr == "aage": return "continue;"
+  if startsWith(tr, "let ")
+    let rest = mvTrim(substr(tr, 4, len(tr)))
+    let eq = mvFind(rest, "=", 0)
+    if eq > 0
+      let vn = mvTrim(substr(rest, 0, eq))
+      let vv = mvTrim(substr(rest, eq + 1, len(rest)))
+      if startsWith(vv, "\"") or mvHas(strVars, vv)
+        strVars.add(vn)
+        return "const char* " + vn + " = " + vv + ";"
+      if mvFind(vv, ".", 0) >= 0 and mvFind(vv, "(", 0) < 0
+        fltVars.add(vn)
+        return "double " + vn + " = " + vv + ";"
+      return "long long " + vn + " = (long long)(" + mvCExpr(vv) + ");"
+  return mvCExpr(tr) + ";"
+
+fn mvFnParams(pstr)
+  let s = mvTrim(pstr)
+  if s == "": return "void"
+  let out = ""
+  let cur = ""
+  let i = 0
+  let n = len(s)
+  while i < n
+    if s[i] == ","
+      if out != "": out += ", "
+      out += "long long " + mvTrim(cur)
+      cur = ""
+    else
+      cur += s[i]
+    i += 1
+  if mvTrim(cur) != ""
+    if out != "": out += ", "
+    out += "long long " + mvTrim(cur)
+  return out
+
+fn compileNativeC(src)
+  let LB = "{"
+  let RB = "}"
+  let merged = preprocessImports(src)
+  let lines = str.lines(merged)
+  let fnCode = ""
+  let mainCode = ""
+  let indStack = []
+  let strVars = []
+  let fltVars = []
+  let inFn = false
+  let i = 0
+  let raw = ""
+  let tr = ""
+  let ind = 0
+  let emit = ""
+  let pushBlock = false
+  let rest = ""
+  let lp = 0
+  let rp = 0
+  let fname = ""
+  let pstr = ""
+  let col = -1
+  let cnd = ""
+  let bstmt = ""
+  let inp = -1
+  let vname = ""
+  let rng = ""
+  let dd = -1
+  let lo = ""
+  let hi = ""
+  while i < len(lines)
+    raw = lines[i]
+    tr = mvTrim(raw)
+    if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "console ") or startsWith(tr, "allow ") or startsWith(tr, "use ")
+      i += 1
+      continue
+    ind = mvIndent(raw)
+    while len(indStack) > 0 and indStack[len(indStack) - 1] >= ind
+      indStack = mvPop(indStack)
+      if inFn: fnCode += RB + "\n"
+      else: mainCode += RB + "\n"
+    if len(indStack) == 0: inFn = false
+    emit = ""
+    pushBlock = false
+    if startsWith(tr, "fn ") or startsWith(tr, "kaam ")
+      rest = startsWith(tr, "fn ") ? mvTrim(substr(tr, 3, len(tr))) : mvTrim(substr(tr, 5, len(tr)))
+      lp = mvFind(rest, "(", 0)
+      rp = mvFind(rest, ")", lp)
+      fname = lp > 0 ? mvTrim(substr(rest, 0, lp)) : rest
+      pstr = (lp > 0 and rp > lp) ? substr(rest, lp + 1, rp) : ""
+      inFn = true
+      emit = "static long long " + fname + "(" + mvFnParams(pstr) + ") " + LB + "\n"
+      pushBlock = true
+    elif startsWith(tr, "if ") or startsWith(tr, "agar ")
+      rest = startsWith(tr, "if ") ? mvTrim(substr(tr, 3, len(tr))) : mvTrim(substr(tr, 5, len(tr)))
+      col = mvFind(rest, ":", 0)
+      if col > 0
+        cnd = mvCExpr(substr(rest, 0, col))
+        bstmt = mvTrim(substr(rest, col + 1, len(rest)))
+        emit = "if (" + cnd + ") " + LB + " " + mvSimpleCStmt(bstmt, strVars, fltVars) + " " + RB + "\n"
+      else
+        emit = "if (" + mvCExpr(rest) + ") " + LB + "\n"
+        pushBlock = true
+    elif startsWith(tr, "elif ")
+      rest = mvTrim(substr(tr, 5, len(tr)))
+      col = mvFind(rest, ":", 0)
+      if col > 0
+        cnd = mvCExpr(substr(rest, 0, col))
+        bstmt = mvTrim(substr(rest, col + 1, len(rest)))
+        emit = "else if (" + cnd + ") " + LB + " " + mvSimpleCStmt(bstmt, strVars, fltVars) + " " + RB + "\n"
+      else
+        emit = "else if (" + mvCExpr(rest) + ") " + LB + "\n"
+        pushBlock = true
+    elif tr == "else" or tr == "warna" or tr == "else:" or tr == "warna:"
+      emit = "else " + LB + "\n"
+      pushBlock = true
+    elif startsWith(tr, "else:") or startsWith(tr, "warna:")
+      rest = startsWith(tr, "else:") ? mvTrim(substr(tr, 5, len(tr))) : mvTrim(substr(tr, 6, len(tr)))
+      emit = "else " + LB + " " + mvSimpleCStmt(rest, strVars, fltVars) + " " + RB + "\n"
+    elif startsWith(tr, "while ") or startsWith(tr, "jabtak ")
+      rest = startsWith(tr, "while ") ? mvTrim(substr(tr, 6, len(tr))) : mvTrim(substr(tr, 7, len(tr)))
+      emit = "while (" + mvCExpr(rest) + ") " + LB + "\n"
+      pushBlock = true
+    elif startsWith(tr, "for ")
+      rest = mvTrim(substr(tr, 4, len(tr)))
+      inp = mvFind(rest, " in ", 0)
+      if inp > 0
+        vname = mvTrim(substr(rest, 0, inp))
+        rng = mvTrim(substr(rest, inp + 4, len(rest)))
+        dd = mvFind(rng, "..", 0)
+        lo = dd > 0 ? mvTrim(substr(rng, 0, dd)) : "0"
+        hi = dd > 0 ? mvTrim(substr(rng, dd + 2, len(rng))) : rng
+        emit = "for (long long " + vname + " = " + lo + "; " + vname + " < " + hi + "; " + vname + "++) " + LB + "\n"
+        pushBlock = true
+    elif startsWith(tr, "repeat ")
+      rest = mvTrim(substr(tr, 7, len(tr)))
+      emit = "for (long long _r" + toText(i) + " = 0; _r" + toText(i) + " < " + mvCExpr(rest) + "; _r" + toText(i) + "++) " + LB + "\n"
+      pushBlock = true
+    else
+      emit = mvSimpleCStmt(tr, strVars, fltVars) + "\n"
+    if inFn: fnCode += emit
+    else: mainCode += emit
+    if pushBlock: indStack.add(ind)
+    i += 1
+  while len(indStack) > 0
+    indStack = mvPop(indStack)
+    if inFn: fnCode += RB + "\n"
+    else: mainCode += RB + "\n"
+  let hdr = "/* Generated by PX Multiverse v2.0 Native AOT Compiler (-O3 C++ Speed) */\n"
+  hdr += "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <math.h>\n\n"
+  return hdr + fnCode + "\nint main(int argc, char** argv) " + LB + "\n" + mainCode + "return 0;\n" + RB + "\n"
+
 # ==================== CLI ENTRY ====================
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v1.4 — PrimX Multiverse Compiler (App + Web + Game + Server + DB + Packages)"
+  print "pxc v2.0 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
+  print "  pxc native   <file.px> [out]      Compile .px to C++ speed Native Machine Code (-O3)"
   print "  pxc new      <type> [file.px]     Create app / web / game / server / console"
   print "  pxc build    <file.px> [out]      Auto-build App / Web / Game / Server / PXB"
-  print "  pxc run      <file.px>            Compile & run .px natively"
+  print "  pxc run      <file.px>            Compile & run .px natively (with use imports)"
   print "  pxc app      <file.px> [out.html] Build mobile app UI"
   print "  pxc manifest <file.px> [out.xml]  Generate AndroidManifest.xml"
   print "  pxc web      <file.px> [out.html] Build responsive website"
@@ -1985,16 +2241,38 @@ if cmd == "" or cmd == "help" or cmd == "-h"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v1.4 Multiverse (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v2.0 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
   sys.exit(0)
 
 if cmd == "doctor"
   print "=== PX Multiverse Doctor ==="
-  print "Version : pxc v1.4 Multiverse"
+  print "Version : pxc v2.0 Multiverse Native"
   print "Platform: " + sys.os() + "/" + sys.arch()
-  print "Targets : app, web, game, server, console, db, manifest"
-  print "Tools   : new, build, run, serve, install, pkgs"
+  print "Engines : Native AOT (-O3 C11), PXB1 VM, App, Web, Game, Server, DB"
+  print "Tools   : native, new, build, run, serve, install, pkgs, manifest"
   print "Status  : READY"
+  sys.exit(0)
+
+if cmd == "native"
+  let inP = cli.arg(1, "")
+  let outBin = cli.arg(2, "px_out")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let cCode = compileNativeC(file.read(inP))
+  let cFile = outBin + ".c"
+  file.write(cFile, cCode)
+  if sys.os() == "windows"
+    sys.run("gcc -O3 \"" + cFile + "\" -o \"" + outBin + ".exe\" -lm")
+  else
+    sys.run("sh -c 'if command -v clang >/dev/null 2>&1; then clang -O3 \"" + cFile + "\" -o \"" + outBin + "\" -lm; elif command -v gcc >/dev/null 2>&1; then gcc -O3 \"" + cFile + "\" -o \"" + outBin + "\" -lm; fi'")
+  if file.exists(outBin)
+    print "Built Native Binary (-O3) " + inP + " -> " + outBin
+  elif file.exists(outBin + ".exe")
+    print "Built Native Binary (-O3) " + inP + " -> " + outBin + ".exe"
+  else
+    print "Generated Native C11 " + inP + " -> " + cFile + " (" + toText(len(cCode)) + " bytes)"
+    print "[TIP] Local C compiler missing. Run: pkg install clang -y"
   sys.exit(0)
 
 if cmd == "new"
@@ -2023,7 +2301,7 @@ if cmd == "run"
   if p == "" or not file.exists(p)
     print "[ERROR] File not found: " + p
     sys.exit(1)
-  let bs = serializePxb(compileSource(file.read(p)))
+  let bs = serializePxb(compileSource(preprocessImports(file.read(p))))
   runDecoded(decodePxb(bs))
   sys.exit(0)
 
@@ -2132,7 +2410,7 @@ if cmd == "build"
     print "Built Server " + inP + " -> " + outP + " (" + toText(len(code)) + " bytes)"
   else
     let outP = cli.arg(2, "out.pxb")
-    let bs = serializePxb(compileSource(src))
+    let bs = serializePxb(compileSource(preprocessImports(src)))
     file.writeBytes(outP, bs)
     print "Compiled " + inP + " -> " + outP + " (" + toText(len(bs)) + " bytes)"
   sys.exit(0)
@@ -2143,14 +2421,14 @@ if cmd == "pxb"
   if inP == "" or not file.exists(inP)
     print "[ERROR] File not found: " + inP
     sys.exit(1)
-  let bs = serializePxb(compileSource(file.read(inP)))
+  let bs = serializePxb(compileSource(preprocessImports(file.read(inP))))
   file.writeBytes(outP, bs)
   print "Compiled " + inP + " -> " + outP + " (" + toText(len(bs)) + " bytes)"
   sys.exit(0)
 
 if file.exists(cmd)
   let outP = cli.arg(1, "out.pxb")
-  let bs = serializePxb(compileSource(file.read(cmd)))
+  let bs = serializePxb(compileSource(preprocessImports(file.read(cmd))))
   file.writeBytes(outP, bs)
   print "Compiled " + cmd + " -> " + outP + " (" + toText(len(bs)) + " bytes)"
   sys.exit(0)
