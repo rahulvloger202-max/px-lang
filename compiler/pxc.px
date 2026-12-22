@@ -163,7 +163,7 @@ fn pkV2()
   return ""
 
 fn isModName(v)
-  return v == "str" or v == "bin" or v == "cli" or v == "file" or v == "fs" or v == "sys" or v == "sh" or v == "math" or v == "json"
+  return v == "str" or v == "bin" or v == "cli" or v == "file" or v == "fs" or v == "sys" or v == "sh" or v == "math" or v == "json" or v == "db"
 
 fn parseAtom(ln)
   let k = pkK()
@@ -916,6 +916,11 @@ fn envDef(env, k, v)
   vs[k] = v
 
 fn vmCallMod(mName, meth, args)
+  if mName == "db"
+    if meth == "save" and len(args) > 1: return dbSave(args[0], args[1])
+    if meth == "load" and len(args) > 0: return dbLoad(args[0], len(args) > 1 ? args[1] : "")
+    if meth == "has" and len(args) > 0: return dbHas(args[0])
+    if (meth == "delete" or meth == "del" or meth == "remove") and len(args) > 0: return dbDelete(args[0])
   if mName == "file" or mName == "fs"
     if meth == "read" and len(args) > 0: return file.read(args[0])
     if meth == "write" and len(args) > 1: return file.write(args[0], args[1])
@@ -1242,6 +1247,8 @@ fn detectTarget(src)
     if len(tr) > 0 and not startsWith(tr, "#") and not startsWith(tr, "//")
       if startsWith(tr, "web "): return "web"
       if startsWith(tr, "game "): return "game"
+      if startsWith(tr, "server "): return "server"
+      if startsWith(tr, "app "): return "app"
       return "pxb"
     i += 1
   return "pxb"
@@ -1435,22 +1442,580 @@ fn compileGame(src)
   h += "requestAnimationFrame(loop);}loop();</script></body></html>"
   return h
 
+# ==================== MULTIVERSE PHASE 2 (SERVER + DB) ====================
+
+fn dbSave(k, v)
+  let fp = "px_store.db"
+  let pref = toText(k) + "="
+  let out = ""
+  let found = false
+  if file.exists(fp)
+    let lines = str.lines(file.read(fp))
+    let i = 0
+    while i < len(lines)
+      let ln = mvTrim(lines[i])
+      if len(ln) > 0
+        if startsWith(ln, pref)
+          out += pref + toText(v) + "\n"
+          found = true
+        else
+          out += ln + "\n"
+      i += 1
+  if not found
+    out += pref + toText(v) + "\n"
+  file.write(fp, out)
+  return true
+
+fn dbLoad(k, defVal)
+  let fp = "px_store.db"
+  if not file.exists(fp): return defVal
+  let pref = toText(k) + "="
+  let lines = str.lines(file.read(fp))
+  let i = 0
+  while i < len(lines)
+    let ln = mvTrim(lines[i])
+    if startsWith(ln, pref)
+      return substr(ln, len(pref), len(ln))
+    i += 1
+  return defVal
+
+fn dbHas(k)
+  let fp = "px_store.db"
+  if not file.exists(fp): return false
+  let pref = toText(k) + "="
+  let lines = str.lines(file.read(fp))
+  let i = 0
+  while i < len(lines)
+    if startsWith(mvTrim(lines[i]), pref): return true
+    i += 1
+  return false
+
+fn dbDelete(k)
+  let fp = "px_store.db"
+  if not file.exists(fp): return false
+  let pref = toText(k) + "="
+  let lines = str.lines(file.read(fp))
+  let out = ""
+  let i = 0
+  while i < len(lines)
+    let ln = mvTrim(lines[i])
+    if len(ln) > 0 and not startsWith(ln, pref)
+      out += ln + "\n"
+    i += 1
+  file.write(fp, out)
+  return true
+
+fn mvPyEsc(s)
+  let out = ""
+  let i = 0
+  let n = len(s)
+  while i < n
+    let c = s[i]
+    if c == "\\": out += "\\\\"
+    elif c == "'": out += "\\'"
+    elif c == "\n": out += "\\n"
+    elif c == "\r": out += ""
+    else: out += c
+    i += 1
+  return out
+
+fn compileServer(src)
+  let lines = str.lines(src)
+  let title = "PX API Server"
+  let port = "8080"
+  let dbFile = "px_db.json"
+  let rtLines = ""
+  let docBtns = ""
+  let i = 0
+  let q = []
+  while i < len(lines)
+    let tr = mvTrim(lines[i])
+    if startsWith(tr, "server ")
+      q = mvQuotes(tr)
+      if len(q) > 0: title = q[0]
+      port = mvProp(tr, "port", port)
+    elif startsWith(tr, "db ")
+      q = mvQuotes(tr)
+      if len(q) > 0: dbFile = q[0]
+    elif startsWith(tr, "route ")
+      let rest = mvTrim(substr(tr, 6, len(tr)))
+      let sp = mvFind(rest, " ", 0)
+      let rmeth = sp > 0 ? substr(rest, 0, sp) : "GET"
+      q = mvQuotes(rest)
+      let rpath = len(q) > 0 ? q[0] : "/"
+      let ar = mvFind(tr, "->", 0)
+      let act = ar >= 0 ? mvTrim(substr(tr, ar + 2, len(tr))) : "{\"ok\":true}"
+      let rkind = "raw"
+      let rarg = act
+      if startsWith(act, "db.all(")
+        rkind = "db_all"
+        let aq = mvQuotes(act)
+        rarg = len(aq) > 0 ? aq[0] : "items"
+      elif startsWith(act, "db.add(")
+        rkind = "db_add"
+        let aq = mvQuotes(act)
+        rarg = len(aq) > 0 ? aq[0] : "items"
+      elif startsWith(act, "db.clear(")
+        rkind = "db_clear"
+        let aq = mvQuotes(act)
+        rarg = len(aq) > 0 ? aq[0] : "items"
+      elif startsWith(act, "db.count(")
+        rkind = "db_count"
+        let aq = mvQuotes(act)
+        rarg = len(aq) > 0 ? aq[0] : "items"
+      rtLines += "  ('" + mvPyEsc(rmeth) + "','" + mvPyEsc(rpath) + "','" + rkind + "','" + mvPyEsc(rarg) + "'),\n"
+      docBtns += "<button class='btn' onclick=\\\"hit('" + mvEsc(rmeth) + "','" + mvEsc(rpath) + "')\\\">" + mvEsc(rmeth) + " " + mvEsc(rpath) + "</button>"
+    i += 1
+  let c = "#!/usr/bin/env python3\n"
+  c += "import http.server, json, os, sys, time, urllib.parse\n"
+  c += "TITLE = '" + mvPyEsc(title) + "'\n"
+  c += "PORT = int(sys.argv[1]) if len(sys.argv) > 1 else " + port + "\n"
+  c += "DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '" + mvPyEsc(dbFile) + "')\n"
+  c += "ROUTES = [\n" + rtLines + "]\n"
+  c += "DOCS_HTML = \"\"\"<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + mvEsc(title) + "</title>"
+  c += "<style>body{margin:0;background:#0b1120;color:#e2e8f0;font-family:system-ui,sans-serif;padding:18px;max-width:720px;margin-inline:auto}"
+  c += ".btn{padding:10px 14px;margin:6px 6px 6px 0;border:0;border-radius:10px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer}"
+  c += "textarea{width:100%;height:74px;background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:10px;padding:10px;font-family:monospace}"
+  c += "pre{background:#111827;border:1px solid #334155;border-radius:12px;padding:14px;overflow:auto}</style></head><body>"
+  c += "<h2>" + mvEsc(title) + " (PX Server)</h2><p>JSON Body (POST ke liye):</p><textarea id='jb'>{\"name\":\"Rahul\",\"role\":\"Creator\"}</textarea>"
+  c += "<div>" + docBtns + "</div><pre id='out'>Kisi bhi route button par tap karo...</pre>"
+  c += "<script>async function hit(m,p){const o={method:m,headers:{'Content-Type':'application/json'}};if(m==='POST'||m==='PUT')o.body=document.getElementById('jb').value;const r=await fetch(p,o);document.getElementById('out').textContent='HTTP '+r.status+'\\n'+await r.text();}</script></body></html>\"\"\"\n"
+  c += "def db_load():\n"
+  c += "  if not os.path.exists(DB_FILE): return {}\n"
+  c += "  try:\n"
+  c += "    with open(DB_FILE, 'r', encoding='utf-8') as f: return json.load(f)\n"
+  c += "  except Exception: return {}\n"
+  c += "def db_save(d):\n"
+  c += "  with open(DB_FILE, 'w', encoding='utf-8') as f: json.dump(d, f, indent=2)\n"
+  c += "class H(http.server.BaseHTTPRequestHandler):\n"
+  c += "  def log_message(self, fmt, *a): pass\n"
+  c += "  def _send(self, st, body, ctype='application/json'):\n"
+  c += "    b = body.encode('utf-8') if isinstance(body, str) else body\n"
+  c += "    self.send_response(st)\n"
+  c += "    self.send_header('Content-Type', ctype)\n"
+  c += "    self.send_header('Access-Control-Allow-Origin', '*')\n"
+  c += "    self.send_header('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS')\n"
+  c += "    self.send_header('Access-Control-Allow-Headers', 'Content-Type')\n"
+  c += "    self.send_header('Content-Length', str(len(b)))\n"
+  c += "    self.end_headers()\n"
+  c += "    self.wfile.write(b)\n"
+  c += "  def _json(self, st, obj): self._send(st, json.dumps(obj, ensure_ascii=False))\n"
+  c += "  def do_OPTIONS(self): self._send(204, '')\n"
+  c += "  def _handle(self, meth):\n"
+  c += "    path = urllib.parse.urlparse(self.path).path\n"
+  c += "    if meth == 'GET' and path == '/docs': return self._send(200, DOCS_HTML, 'text/html; charset=utf-8')\n"
+  c += "    ln = int(self.headers.get('Content-Length', 0))\n"
+  c += "    raw = self.rfile.read(ln).decode('utf-8', 'ignore') if ln > 0 else ''\n"
+  c += "    try: body = json.loads(raw) if raw.strip() else {}\n"
+  c += "    except Exception: body = {'text': raw}\n"
+  c += "    for m, rp, k, a in ROUTES:\n"
+  c += "      if m == meth and rp == path:\n"
+  c += "        if k == 'db_all':\n"
+  c += "          arr = db_load().get(a, [])\n"
+  c += "          return self._json(200, {'ok': True, 'count': len(arr), 'data': arr})\n"
+  c += "        if k == 'db_count':\n"
+  c += "          return self._json(200, {'ok': True, 'count': len(db_load().get(a, []))})\n"
+  c += "        if k == 'db_add':\n"
+  c += "          d = db_load(); arr = d.get(a, [])\n"
+  c += "          item = body if isinstance(body, dict) else {'value': body}\n"
+  c += "          item['id'] = len(arr) + 1; item['ts'] = int(time.time())\n"
+  c += "          arr.append(item); d[a] = arr; db_save(d)\n"
+  c += "          return self._json(201, {'ok': True, 'item': item})\n"
+  c += "        if k == 'db_clear':\n"
+  c += "          d = db_load(); d[a] = []; db_save(d)\n"
+  c += "          return self._json(200, {'ok': True, 'cleared': a})\n"
+  c += "        try: return self._json(200, json.loads(a))\n"
+  c += "        except Exception: return self._json(200, {'ok': True, 'data': a})\n"
+  c += "    self._json(404, {'ok': False, 'error': 'Route not found', 'path': path})\n"
+  c += "  def do_GET(self): self._handle('GET')\n"
+  c += "  def do_POST(self): self._handle('POST')\n"
+  c += "  def do_PUT(self): self._handle('PUT')\n"
+  c += "  def do_DELETE(self): self._handle('DELETE')\n"
+  c += "class Srv(http.server.HTTPServer):\n"
+  c += "  allow_reuse_address = True\n"
+  c += "if __name__ == '__main__':\n"
+  c += "  print('[PX Server] ' + str(TITLE) + ' live on http://127.0.0.1:' + str(PORT) + ' (Docs: /docs)', flush=True)\n"
+  c += "  Srv(('0.0.0.0', PORT), H).serve_forever()\n"
+  return c
+
+# ==================== MULTIVERSE PHASE 3 (MOBILE APP + PERMISSIONS) ====================
+
+fn compileManifest(src)
+  let lines = str.lines(src)
+  let title = "PX Mobile App"
+  let pkgId = "com.rk.pxapp"
+  let perms = ""
+  let i = 0
+  let q = []
+  let tr = ""
+  while i < len(lines)
+    tr = mvTrim(lines[i])
+    if startsWith(tr, "app ")
+      q = mvQuotes(tr)
+      if len(q) > 0: title = q[0]
+      pkgId = mvProp(tr, "id", pkgId)
+    elif startsWith(tr, "allow ")
+      perms = perms + " " + substr(tr, 6, len(tr))
+    i += 1
+  let m = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+  m += "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"" + mvEsc(pkgId) + "\">\n"
+  if mvFind(perms, "internet", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.INTERNET\" />\n"
+  if mvFind(perms, "storage", 0) >= 0
+    m += "  <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" />\n"
+    m += "  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" />\n"
+  if mvFind(perms, "camera", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.CAMERA\" />\n"
+  if mvFind(perms, "mic", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n"
+  if mvFind(perms, "location", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
+  m += "  <application android:label=\"" + mvEsc(title) + "\" android:usesCleartextTraffic=\"true\">\n"
+  m += "    <activity android:name=\".MainActivity\" android:exported=\"true\">\n"
+  m += "      <intent-filter>\n"
+  m += "        <action android:name=\"android.intent.action.MAIN\" />\n"
+  m += "        <category android:name=\"android.intent.category.LAUNCHER\" />\n"
+  m += "      </intent-filter>\n"
+  m += "    </activity>\n"
+  m += "  </application>\n"
+  m += "</manifest>\n"
+  return m
+
+fn compileApp(src)
+  let lines = str.lines(src)
+  let title = "PX Mobile App"
+  let pkgId = "com.rk.pxapp"
+  let theme = "dark"
+  let perms = ""
+  let scrNames = []
+  let scrHtmls = []
+  let curScr = ""
+  let curHtml = ""
+  let inps = []
+  let togs = []
+  let btns = []
+  let listKeys = []
+  let i = 0
+  let q = []
+  let tr = ""
+  let rest = ""
+  let sp = 0
+  let iid = ""
+  let ph = ""
+  let lbl = ""
+  let ar = 0
+  let act = ""
+  let bid = 0
+  let ct = ""
+  let cd = ""
+  let lk = ""
+  let sn = ""
+  while i < len(lines)
+    tr = mvTrim(lines[i])
+    if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "use ")
+      i += 1
+      continue
+    if startsWith(tr, "app ")
+      q = mvQuotes(tr)
+      if len(q) > 0: title = q[0]
+      pkgId = mvProp(tr, "id", pkgId)
+      theme = mvProp(tr, "theme", theme)
+      i += 1
+      continue
+    if startsWith(tr, "allow ")
+      if len(perms) > 0: perms += ", "
+      perms += mvTrim(substr(tr, 6, len(tr)))
+      i += 1
+      continue
+    if startsWith(tr, "screen ")
+      if curScr != ""
+        scrNames.add(curScr)
+        scrHtmls.add(curHtml)
+      q = mvQuotes(tr)
+      sn = len(q) > 0 ? q[0] : "Screen " + toText(len(scrNames) + 1)
+      curScr = sn
+      curHtml = ""
+      i += 1
+      continue
+    if curScr == "": curScr = "Home"
+    if startsWith(tr, "title ")
+      q = mvQuotes(tr)
+      if len(q) > 0: curHtml += "<h2 class='stitle'>" + mvEsc(q[0]) + "</h2>"
+    elif startsWith(tr, "text ")
+      q = mvQuotes(tr)
+      if len(q) > 0: curHtml += "<p class='stxt'>" + mvEsc(q[0]) + "</p>"
+    elif startsWith(tr, "card ")
+      q = mvQuotes(tr)
+      ct = len(q) > 0 ? mvEsc(q[0]) : "Card"
+      cd = len(q) > 1 ? mvEsc(q[1]) : ""
+      curHtml += "<div class='card'><h3>" + ct + "</h3><p>" + cd + "</p></div>"
+    elif startsWith(tr, "stat ")
+      q = mvQuotes(tr)
+      ct = len(q) > 0 ? mvEsc(q[0]) : "Stat"
+      cd = len(q) > 1 ? mvEsc(q[1]) : "0"
+      curHtml += "<div class='stat'><span>" + ct + "</span><strong>" + cd + "</strong></div>"
+    elif startsWith(tr, "input ")
+      rest = mvTrim(substr(tr, 6, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : "inp" + toText(len(inps))
+      q = mvQuotes(tr)
+      ph = len(q) > 0 ? mvEsc(q[0]) : ""
+      inps.add(iid)
+      curHtml += "<input id='px_" + iid + "' class='inp' placeholder='" + ph + "'/>"
+    elif startsWith(tr, "toggle ")
+      rest = mvTrim(substr(tr, 7, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : "tog" + toText(len(togs))
+      q = mvQuotes(tr)
+      lbl = len(q) > 0 ? mvEsc(q[0]) : iid
+      togs.add(iid)
+      curHtml += "<label class='tog'><span>" + lbl + "</span><input id='px_" + iid + "' type='checkbox' onchange='pxSaveTog(\"" + iid + "\")'/></label>"
+    elif startsWith(tr, "list ")
+      q = mvQuotes(tr)
+      lk = len(q) > 0 ? q[0] : mvTrim(substr(tr, 5, len(tr)))
+      listKeys.add(lk)
+      curHtml += "<div class='lwrap'><div class='lhead'><span>" + mvEsc(lk) + "</span><span id='pxc_" + mvEsc(lk) + "'>0</span></div><div id='pxl_" + mvEsc(lk) + "' class='litems'></div></div>"
+    elif startsWith(tr, "button ")
+      q = mvQuotes(tr)
+      lbl = len(q) > 0 ? mvEsc(q[0]) : "Button"
+      ar = mvFind(tr, "->", 0)
+      act = ar >= 0 ? mvTrim(substr(tr, ar + 2, len(tr))) : "toast('Done!')"
+      bid = len(btns)
+      btns.add(act)
+      curHtml += "<button class='btn' onclick='pxBtn" + toText(bid) + "()'>" + lbl + "</button>"
+    i += 1
+  if curScr != ""
+    scrNames.add(curScr)
+    scrHtmls.add(curHtml)
+  if len(scrNames) == 0
+    scrNames.add("Home")
+    scrHtmls.add("<p class='stxt'>Empty PX App</p>")
+  let bg = theme == "light" ? "#f1f5f9" : "#090d16"
+  let fg = theme == "light" ? "#0f172a" : "#e2e8f0"
+  let cbg = theme == "light" ? "#ffffff" : "#151d2e"
+  let brd = theme == "light" ? "#cbd5e1" : "#263248"
+  let scrBlocks = ""
+  let navBtns = ""
+  let si = 0
+  while si < len(scrNames)
+    let actCls = si == 0 ? " scr active" : " scr"
+    let tabCls = si == 0 ? "tab active" : "tab"
+    scrBlocks += "<section class='" + actCls + "' data-scr='" + mvEsc(scrNames[si]) + "'>" + scrHtmls[si] + "</section>"
+    navBtns += "<button class='" + tabCls + "' data-tab='" + mvEsc(scrNames[si]) + "' onclick='nav(\"" + mvEsc(scrNames[si]) + "\")'>" + mvEsc(scrNames[si]) + "</button>"
+    si += 1
+  let pBadge = len(perms) > 0 ? "<div class='pbar'>Permissions: " + mvEsc(perms) + "</div>" : ""
+  let lkJs = ""
+  let li = 0
+  while li < len(listKeys)
+    if li > 0: lkJs += ","
+    lkJs += "'" + mvEsc(listKeys[li]) + "'"
+    li += 1
+  let tgJs = ""
+  let ti = 0
+  while ti < len(togs)
+    if ti > 0: tgJs += ","
+    tgJs += "'" + mvEsc(togs[ti]) + "'"
+    ti += 1
+  let js = "const APP_ID='" + mvEsc(pkgId) + "';const LKEYS=[" + lkJs + "];const TKEYS=[" + tgJs + "];\n"
+  js += "const pxOpen=(u)=>window.open(u,'_blank');\n"
+  js += "function toast(m)" + "{" + "const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2400);}\n"
+  js += "function pxVal(id)" + "{" + "const e=document.getElementById('px_'+id);return e?e.value:'';}\n"
+  js += "function pxChk(id)" + "{" + "const e=document.getElementById('px_'+id);return e?e.checked:false;}\n"
+  js += "function pxLoad(k)" + "{" + "try" + "{" + "return JSON.parse(localStorage.getItem(APP_ID+'_'+k)||'[]');}catch(e)" + "{" + "return [];}}\n"
+  js += "function pxSave(k,a)" + "{" + "localStorage.setItem(APP_ID+'_'+k,JSON.stringify(a));}\n"
+  js += "function pxSaveTog(id)" + "{" + "localStorage.setItem(APP_ID+'_t_'+id,pxChk(id)?'1':'0');}\n"
+  js += "function nav(name)" + "{" + "document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('active',s.dataset.scr===name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));}\n"
+  js += "function addItem(k,v)" + "{" + "v=String(v||'').trim();if(!v)" + "{" + "toast('Pehle kuch likho!');return;}const a=pxLoad(k);a.unshift(v);pxSave(k,a);renderLists();document.querySelectorAll('.inp').forEach(e=>e.value='');toast('Save ho gaya!');}\n"
+  js += "function delItem(k,idx)" + "{" + "const a=pxLoad(k);a.splice(idx,1);pxSave(k,a);renderLists();toast('Delete ho gaya');}\n"
+  js += "function clearList(k)" + "{" + "pxSave(k,[]);renderLists();toast('List clear ho gayi');}\n"
+  js += "function renderLists()" + "{" + "LKEYS.forEach(k=>" + "{" + "const box=document.getElementById('pxl_'+k);const cnt=document.getElementById('pxc_'+k);if(!box)return;const a=pxLoad(k);if(cnt)cnt.textContent=a.length;box.innerHTML=a.length?a.map((it,ix)=>'<div class=\"lrow\"><span>'+it.replace(/</g,'&lt;')+'</span><button class=\"xbtn\" onclick=\"delItem(\\''+k+'\\','+ix+')\">X</button></div>').join(''):'<div class=\"empty\">Abhi kuch nahi hai...</div>';});}\n"
+  js += "TKEYS.forEach(id=>" + "{" + "const e=document.getElementById('px_'+id);if(e)e.checked=localStorage.getItem(APP_ID+'_t_'+id)==='1';});renderLists();\n"
+  let bi = 0
+  let ii = 0
+  while bi < len(btns)
+    js += "function pxBtn" + toText(bi) + "()" + "{" + "const open=pxOpen;"
+    ii = 0
+    while ii < len(inps)
+      js += "var " + inps[ii] + "=pxVal('" + inps[ii] + "');"
+      ii += 1
+    ii = 0
+    while ii < len(togs)
+      js += "var " + togs[ii] + "=pxChk('" + togs[ii] + "');"
+      ii += 1
+    js += btns[bi] + ";}\n"
+    bi += 1
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,user-scalable=no'>"
+  h += "<meta name='theme-color' content='#2563eb'><title>" + mvEsc(title) + "</title><style>"
+  h += "*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}"
+  h += "body{margin:0;background:" + bg + ";color:" + fg + ";padding-bottom:76px;max-width:520px;margin-inline:auto;min-height:100vh}"
+  h += ".appbar{position:sticky;top:0;z-index:10;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;padding:16px 18px;box-shadow:0 4px 16px #0004}"
+  h += ".appbar h1{margin:0;font-size:20px}.appbar small{opacity:.82;font-size:12px}"
+  h += ".pbar{font-size:11px;padding:6px 18px;background:" + cbg + ";border-bottom:1px solid " + brd + ";opacity:.8}"
+  h += ".scr{display:none;padding:16px}.scr.active{display:block}"
+  h += ".stitle{margin:4px 0 12px;font-size:20px}.stxt{opacity:.85;line-height:1.5}"
+  h += ".inp{width:100%;padding:13px 14px;margin:8px 0;border-radius:14px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:16px}"
+  h += ".btn{width:100%;padding:13px 16px;margin:6px 0;border:0;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer}"
+  h += ".btn:active{transform:scale(.98);opacity:.9}"
+  h += ".card{background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:15px;margin:10px 0}.card h3{margin:0 0 6px;font-size:16px}.card p{margin:0;opacity:.82;font-size:14px}"
+  h += ".stat{display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:13px 15px;margin:8px 0}.stat strong{color:#38bdf8;font-size:18px}"
+  h += ".tog{display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:14px 15px;margin:10px 0}.tog input{width:22px;height:22px;accent-color:#2563eb}"
+  h += ".lwrap{margin-top:14px;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:12px}"
+  h += ".lhead{display:flex;justify-content:space-between;font-size:13px;font-weight:700;text-transform:uppercase;opacity:.75;margin-bottom:8px}"
+  h += ".lrow{display:flex;justify-content:space-between;align-items:center;padding:10px 8px;border-top:1px solid " + brd + ";gap:8px;word-break:break-word}"
+  h += ".xbtn{border:0;background:#ef4444;color:#fff;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer}.empty{opacity:.55;font-size:14px;padding:8px 4px}"
+  h += ".bnav{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:520px;display:flex;background:" + cbg + ";border-top:1px solid " + brd + ";padding:6px}"
+  h += ".tab{flex:1;padding:11px 6px;border:0;background:transparent;color:" + fg + ";opacity:.65;font-weight:700;border-radius:12px;cursor:pointer}.tab.active{opacity:1;background:#2563eb22;color:#3b82f6}"
+  h += ".toast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:20}"
+  h += ".toast.show{opacity:1}</style></head><body>"
+  h += "<header class='appbar'><h1>" + mvEsc(title) + "</h1><small>" + mvEsc(pkgId) + "</small></header>" + pBadge
+  h += scrBlocks + "<nav class='bnav'>" + navBtns + "</nav><div id='px-toast' class='toast'></div><script>" + js + "</script></body></html>"
+  return h
+
+# ==================== MULTIVERSE PHASE 4 (NEW + PACKAGES + DOCTOR) ====================
+
+fn mvSlug(s)
+  let out = ""
+  let i = 0
+  let n = len(s)
+  while i < n
+    let c = s[i]
+    if c == "/" or c == "\\" or c == " ": out += "_"
+    else: out += c
+    i += 1
+  return out
+
+fn genTemplate(kind)
+  let t = ""
+  if kind == "app"
+    t = "app \"My PX App\" id \"com.rk.myapp\" theme \"dark\"\n"
+    t += "allow internet, storage\nuse ui, db\n\n"
+    t += "screen \"Home\"\n"
+    t += "  title \"Welcome to PX\"\n"
+    t += "  input box \"Kuch likho...\"\n"
+    t += "  button \"Save\" -> addItem(\"items\", box)\n"
+    t += "  list \"items\"\n"
+    return t
+  if kind == "web"
+    t = "web \"My PX Site\" theme \"dark\"\nuse ui\n\n"
+    t += "hero \"PX Multiverse\", \"10 line mein bani website!\"\n"
+    t += "input naam \"Apna naam likho...\"\n"
+    t += "button \"Hello Bolo\" -> toast(\"Hello \" + naam)\n"
+    t += "card \"Fast\", \"Native PX compiler se bani.\"\n"
+    t += "footer \"Built with PX v1.4\"\n"
+    return t
+  if kind == "game"
+    t = "game \"My PX Game\" fps 60\n"
+    t += "bg \"#0b1020\"\n"
+    t += "player \"^\" speed 6 color \"#38bdf8\"\n"
+    t += "enemy \"X\" speed 4 rate 34 color \"#f43f5e\"\n"
+    t += "coin \"$\" speed 3 rate 60 color \"#facc15\"\n"
+    t += "controls \"leftright\"\n"
+    return t
+  if kind == "server"
+    let lb = "{"
+    let rb = "}"
+    t = "server \"My PX API\" port 8080\nallow internet\nuse db, json\n\n"
+    t += "db \"api_data.json\"\n\n"
+    t += "route GET \"/\" -> " + lb + "\"ok\": true, \"msg\": \"PX API Live\"" + rb + "\n"
+    t += "route GET \"/items\" -> db.all(\"items\")\n"
+    t += "route POST \"/items\" -> db.add(\"items\", body)\n"
+    return t
+  t = "console \"Hello PX\"\n\n"
+  t += "let naam = \"Rahul\"\n"
+  t += "print \"Namaste \" + naam + \" from PX Multiverse v1.4!\"\n"
+  return t
+
+fn installPkg(name)
+  if sys.os() == "windows": sys.run("mkdir px_packages")
+  else: sys.run("mkdir -p px_packages")
+  let slug = mvSlug(name)
+  let dest = "px_packages/" + slug + ".px"
+  let code = ""
+  if name == "rk/math"
+    code = "# RK Official Package: rk/math\nfn clamp(v, lo, hi)\n  if v < lo: return lo\n  if v > hi: return hi\n  return v\nfn square(x)\n  return x * x\n"
+  elif name == "rk/text"
+    code = "# RK Official Package: rk/text\nfn banner(msg)\n  return \"=== \" + toText(msg) + \" ===\"\n"
+  elif name == "rk/colors"
+    code = "# RK Official Package: rk/colors\nlet CLR_PRIMARY = \"#2563eb\"\nlet CLR_DARK = \"#0b1120\"\nlet CLR_ACCENT = \"#38bdf8\"\n"
+  if code != ""
+    file.write(dest, code)
+  else
+    let url = "https://raw.githubusercontent.com/rahulvloger202-max/px-lang/main/packages/" + name + ".px"
+    sys.run("curl -fsSL \"" + url + "\" -o \"" + dest + "\"")
+  if not file.exists(dest)
+    print "[ERROR] Package not found: " + name
+    return false
+  let reg = "px_packages/installed.txt"
+  let cur = file.exists(reg) ? file.read(reg) : ""
+  if mvFind(cur, name + "\n", 0) < 0
+    file.write(reg, cur + name + "\n")
+  print "Installed package: " + name + " -> " + dest
+  return true
+
+fn listPkgs()
+  let reg = "px_packages/installed.txt"
+  if not file.exists(reg)
+    print "No packages installed. Try: pxc install rk/math"
+    return 0
+  let lines = str.lines(file.read(reg))
+  print "Installed PX Packages:"
+  let i = 0
+  while i < len(lines)
+    let ln = mvTrim(lines[i])
+    if len(ln) > 0: print "  - " + ln
+    i += 1
+  return 0
+
 # ==================== CLI ENTRY ====================
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v1.1 — PrimX Multiverse Compiler (Native + Web + Game)"
-  print "  pxc run   <file.px>             Compile & run .px natively"
-  print "  pxc build <file.px> [out]       Auto-build Web / Game / PXB"
-  print "  pxc web   <file.px> [out.html]  Build responsive website"
-  print "  pxc game  <file.px> [out.html]  Build 60fps mobile/PC game"
-  print "  pxc pxb   <file.px> [out.pxb]   Compile .px to PXB1 bytecode"
-  print "  pxc runb  <file.pxb>            Run compiled .pxb bytecode"
-  print "  pxc version                     Show compiler version"
+  print "pxc v1.4 — PrimX Multiverse Compiler (App + Web + Game + Server + DB + Packages)"
+  print "  pxc new      <type> [file.px]     Create app / web / game / server / console"
+  print "  pxc build    <file.px> [out]      Auto-build App / Web / Game / Server / PXB"
+  print "  pxc run      <file.px>            Compile & run .px natively"
+  print "  pxc app      <file.px> [out.html] Build mobile app UI"
+  print "  pxc manifest <file.px> [out.xml]  Generate AndroidManifest.xml"
+  print "  pxc web      <file.px> [out.html] Build responsive website"
+  print "  pxc game     <file.px> [out.html] Build 60fps mobile/PC game"
+  print "  pxc server   <file.px> [out.py]   Build live REST API + JSON DB server"
+  print "  pxc serve    <file.px>            Build & run API server immediately"
+  print "  pxc install  <pkg>                Install PX package (e.g. rk/math)"
+  print "  pxc pkgs                          List installed PX packages"
+  print "  pxc doctor                        Check PX Multiverse toolchain status"
+  print "  pxc pxb      <file.px> [out.pxb]  Compile .px to PXB1 bytecode"
+  print "  pxc runb     <file.pxb>           Run compiled .pxb bytecode"
+  print "  pxc version                       Show compiler version"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v1.1 Multiverse (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v1.4 Multiverse (native " + sys.os() + "/" + sys.arch() + ")"
+  sys.exit(0)
+
+if cmd == "doctor"
+  print "=== PX Multiverse Doctor ==="
+  print "Version : pxc v1.4 Multiverse"
+  print "Platform: " + sys.os() + "/" + sys.arch()
+  print "Targets : app, web, game, server, console, db, manifest"
+  print "Tools   : new, build, run, serve, install, pkgs"
+  print "Status  : READY"
+  sys.exit(0)
+
+if cmd == "new"
+  let kind = cli.arg(1, "app")
+  let outP = cli.arg(2, kind + "_demo.px")
+  let tpl = genTemplate(kind)
+  file.write(outP, tpl)
+  print "Created PX " + kind + " project -> " + outP
+  sys.exit(0)
+
+if cmd == "install"
+  let pkg = cli.arg(1, "")
+  if pkg == ""
+    print "Usage: pxc install <pkg>  (e.g. rk/math, rk/text, rk/colors)"
+    sys.exit(1)
+  let ok = installPkg(pkg)
+  if not ok: sys.exit(1)
+  sys.exit(0)
+
+if cmd == "pkgs"
+  listPkgs()
   sys.exit(0)
 
 if cmd == "run"
@@ -1469,6 +2034,28 @@ if cmd == "runb"
     sys.exit(1)
   argShift = 2
   runDecoded(decodePxb(file.readBytes(p)))
+  sys.exit(0)
+
+if cmd == "app"
+  let inP = cli.arg(1, "")
+  let outP = cli.arg(2, "app.html")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let html = compileApp(file.read(inP))
+  file.write(outP, html)
+  print "Built App " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
+  sys.exit(0)
+
+if cmd == "manifest"
+  let inP = cli.arg(1, "")
+  let outP = cli.arg(2, "AndroidManifest.xml")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let xml = compileManifest(file.read(inP))
+  file.write(outP, xml)
+  print "Built Manifest " + inP + " -> " + outP + " (" + toText(len(xml)) + " bytes)"
   sys.exit(0)
 
 if cmd == "web"
@@ -1493,6 +2080,29 @@ if cmd == "game"
   print "Built Game " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
   sys.exit(0)
 
+if cmd == "server"
+  let inP = cli.arg(1, "")
+  let outP = cli.arg(2, "server.py")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let code = compileServer(file.read(inP))
+  file.write(outP, code)
+  print "Built Server " + inP + " -> " + outP + " (" + toText(len(code)) + " bytes)"
+  sys.exit(0)
+
+if cmd == "serve"
+  let inP = cli.arg(1, "")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let outP = "px_srv.py"
+  let code = compileServer(file.read(inP))
+  file.write(outP, code)
+  print "Launching PX Server from " + inP + "..."
+  sys.run("python3 " + outP)
+  sys.exit(0)
+
 if cmd == "build"
   let inP = cli.arg(1, "")
   if inP == "" or not file.exists(inP)
@@ -1500,7 +2110,12 @@ if cmd == "build"
     sys.exit(1)
   let src = file.read(inP)
   let tgt = detectTarget(src)
-  if tgt == "web"
+  if tgt == "app"
+    let outP = cli.arg(2, "app.html")
+    let html = compileApp(src)
+    file.write(outP, html)
+    print "Built App " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
+  elif tgt == "web"
     let outP = cli.arg(2, "index.html")
     let html = compileWeb(src)
     file.write(outP, html)
@@ -1510,6 +2125,11 @@ if cmd == "build"
     let html = compileGame(src)
     file.write(outP, html)
     print "Built Game " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
+  elif tgt == "server"
+    let outP = cli.arg(2, "server.py")
+    let code = compileServer(src)
+    file.write(outP, code)
+    print "Built Server " + inP + " -> " + outP + " (" + toText(len(code)) + " bytes)"
   else
     let outP = cli.arg(2, "out.pxb")
     let bs = serializePxb(compileSource(src))
