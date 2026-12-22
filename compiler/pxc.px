@@ -1658,7 +1658,8 @@ fn compileManifest(src)
       perms = perms + " " + substr(tr, 6, len(tr))
     i += 1
   let m = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-  m += "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"" + mvEsc(pkgId) + "\">\n"
+  m += "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"" + mvEsc(pkgId) + "\" android:versionCode=\"1\" android:versionName=\"1.0\">\n"
+  m += "  <uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"34\" />\n"
   if mvFind(perms, "internet", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.INTERNET\" />\n"
   if mvFind(perms, "storage", 0) >= 0
     m += "  <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" />\n"
@@ -1666,7 +1667,7 @@ fn compileManifest(src)
   if mvFind(perms, "camera", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.CAMERA\" />\n"
   if mvFind(perms, "mic", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n"
   if mvFind(perms, "location", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
-  m += "  <application android:label=\"" + mvEsc(title) + "\" android:usesCleartextTraffic=\"true\">\n"
+  m += "  <application android:label=\"" + mvEsc(title) + "\" android:usesCleartextTraffic=\"true\" android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
   m += "    <activity android:name=\".MainActivity\" android:exported=\"true\">\n"
   m += "      <intent-filter>\n"
   m += "        <action android:name=\"android.intent.action.MAIN\" />\n"
@@ -2623,15 +2624,78 @@ fn compileNativeServer(src)
   c += RB + "\n"
   return c
 
+# ==================== MULTIVERSE V2.3 (REAL ANDROID APK BUILDER) ====================
+
+fn compileApkActivity(src)
+  let LB = "{"
+  let RB = "}"
+  let lines = str.lines(src)
+  let pkgId = "com.rk.pxapp"
+  let i = 0
+  let tr = ""
+  while i < len(lines)
+    tr = mvTrim(lines[i])
+    if startsWith(tr, "app ")
+      pkgId = mvProp(tr, "id", pkgId)
+    i += 1
+  let j = "package " + pkgId + ";\n"
+  j += "import android.app.Activity;\n"
+  j += "import android.graphics.Color;\n"
+  j += "import android.os.Bundle;\n"
+  j += "import android.webkit.WebChromeClient;\n"
+  j += "import android.webkit.WebSettings;\n"
+  j += "import android.webkit.WebView;\n"
+  j += "import android.webkit.WebViewClient;\n"
+  j += "import java.io.InputStream;\n\n"
+  j += "public class MainActivity extends Activity " + LB + "\n"
+  j += "  private WebView wv;\n"
+  j += "  @Override\n"
+  j += "  protected void onCreate(Bundle b) " + LB + "\n"
+  j += "    super.onCreate(b);\n"
+  j += "    wv = new WebView(this);\n"
+  j += "    wv.setBackgroundColor(Color.parseColor(\"#090d16\"));\n"
+  j += "    WebSettings s = wv.getSettings();\n"
+  j += "    s.setJavaScriptEnabled(true);\n"
+  j += "    s.setDomStorageEnabled(true);\n"
+  j += "    s.setDatabaseEnabled(true);\n"
+  j += "    s.setAllowFileAccess(true);\n"
+  j += "    wv.setWebViewClient(new WebViewClient());\n"
+  j += "    wv.setWebChromeClient(new WebChromeClient());\n"
+  j += "    try " + LB + "\n"
+  j += "      InputStream is = getAssets().open(\"index.html\");\n"
+  j += "      byte[] buf = new byte[is.available()];\n"
+  j += "      int off = 0;\n"
+  j += "      while (off < buf.length) " + LB + "\n"
+  j += "        int r = is.read(buf, off, buf.length - off);\n"
+  j += "        if (r <= 0) break;\n"
+  j += "        off += r;\n"
+  j += "      " + RB + "\n"
+  j += "      is.close();\n"
+  j += "      String html = new String(buf, 0, off, \"UTF-8\");\n"
+  j += "      wv.loadDataWithBaseURL(\"https://px.local/\", html, \"text/html\", \"utf-8\", null);\n"
+  j += "    " + RB + " catch (Exception e) " + LB + "\n"
+  j += "      wv.loadUrl(\"file:///android_asset/index.html\");\n"
+  j += "    " + RB + "\n"
+  j += "    setContentView(wv);\n"
+  j += "  " + RB + "\n"
+  j += "  @Override\n"
+  j += "  public void onBackPressed() " + LB + "\n"
+  j += "    if (wv != null && wv.canGoBack()) wv.goBack();\n"
+  j += "    else super.onBackPressed();\n"
+  j += "  " + RB + "\n"
+  j += RB + "\n"
+  return j
+
 # ==================== CLI ENTRY ====================
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v2.2 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
+  print "pxc v2.3 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
   print "  pxc native   <file.px> [out]      Compile .px to C++ speed Native Machine Code (-O3)"
   print "  pxc new      <type> [file.px]     Create app / web / game / server / console"
   print "  pxc build    <file.px> [out]      Auto-build App / Web / Game / Server / PXB"
   print "  pxc run      <file.px>            Compile & run .px natively (with use imports)"
+  print "  pxc apk      <file.px> [out_dir]  Generate real Android APK project"
   print "  pxc app      <file.px> [out.html] Build mobile app UI"
   print "  pxc manifest <file.px> [out.xml]  Generate AndroidManifest.xml"
   print "  pxc web      <file.px> [out.html] Build responsive website"
@@ -2648,15 +2712,15 @@ if cmd == "" or cmd == "help" or cmd == "-h"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v2.2 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v2.3 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
   sys.exit(0)
 
 if cmd == "doctor"
   print "=== PX Multiverse Doctor ==="
-  print "Version : pxc v2.2 Multiverse Native"
+  print "Version : pxc v2.3 Multiverse Native"
   print "Platform: " + sys.os() + "/" + sys.arch()
   print "Engines : Native AOT (-O3 C11), PXB1 VM, App, Web, Game, Server, DB"
-  print "Tools   : native, new, build, run, serve, install, pkgs, manifest"
+  print "Tools   : native, apk, nserver, new, build, run, serve, install, pkgs"
   print "Status  : READY"
   sys.exit(0)
 
@@ -2719,6 +2783,23 @@ if cmd == "runb"
     sys.exit(1)
   argShift = 2
   runDecoded(decodePxb(file.readBytes(p)))
+  sys.exit(0)
+
+if cmd == "apk"
+  let inP = cli.arg(1, "")
+  let outDir = cli.arg(2, "px_apk_proj")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let src = file.read(inP)
+  if sys.os() == "windows"
+    sys.run("mkdir \"" + outDir + "\\assets\" & mkdir \"" + outDir + "\\src\"")
+  else
+    sys.run("mkdir -p \"" + outDir + "/assets\" \"" + outDir + "/src\"")
+  file.write(outDir + "/AndroidManifest.xml", compileManifest(src))
+  file.write(outDir + "/assets/index.html", compileApp(src))
+  file.write(outDir + "/src/MainActivity.java", compileApkActivity(src))
+  print "Built APK Project " + inP + " -> " + outDir + " (Manifest + MainActivity.java + Assets)"
   sys.exit(0)
 
 if cmd == "app"
