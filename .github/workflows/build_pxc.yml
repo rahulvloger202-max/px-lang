@@ -74,7 +74,7 @@ jobs:
           test -s build/pxc_stage2.pxb
           ls -lh build/pxc* build/pxc_stage2.pxb
 
-      - name: Verify Multiverse v2.1 (Native AOT -O3 Speed + Zero-Python C11 Server)
+      - name: Verify Multiverse v2.2 (Native AOT -O3 Speed + Zero-Python C11 Server)
         run: |
           set -e
           PXC=$(find . -maxdepth 3 -type f -name 'pxc-linux-x64' | head -n 1)
@@ -90,6 +90,14 @@ jobs:
           echo "=== [AOT -O3] Compiling & Running 10-Crore Native Benchmark ==="
           "$PXC" native tests/speed_native.px /tmp/px_speed
           python3 -c 'import subprocess, time; t=time.perf_counter(); out=subprocess.check_output(["/tmp/px_speed"]).decode(); dt=(time.perf_counter()-t)*1000; print(out.strip()); print(f"CLOUD NATIVE -O3 SPEED: {dt:.2f} ms")'
+          echo "=== [AOT v2.2] Compiling & Running Native Strings + Lists + File I/O ==="
+          "$PXC" native tests/v22_native.px /tmp/px_v22
+          OUT22=$(/tmp/px_v22)
+          echo "$OUT22"
+          echo "$OUT22" | grep -q "List Sum: 150"
+          echo "$OUT22" | grep -q "Last Dost: Rahul"
+          echo "$OUT22" | grep -q "Match: OK"
+          echo "$OUT22" | grep -q "File IO: Namaste Rahul from PX v2.2!"
           echo "=== [Native C11] Compiling & Testing Zero-Python Socket Server ==="
           "$PXC" nserver tests/rk_api.px /tmp/px_nsrv
           python3 - << 'EOF'
