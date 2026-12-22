@@ -1,4 +1,4 @@
-name: Build PX Universal Compiler (Stage0 + Stage1)
+name: Build PX Universal Compiler (Stage0 + Stage1 + Stage2)
 
 on:
   workflow_dispatch:
@@ -55,7 +55,7 @@ jobs:
             x86_64-w64-mingw32-g++ -std=c++17 -Os -s -static -pthread "$CPP_FILE" -lws2_32 -o build/pxc-windows-x64.exe || true
           fi
 
-          # Verify Stage-1 Native Compiler + Native VM + Stage-0 Cross-Check
+          # Stage-1 Native VM Verification
           ./build/pxc-linux-x64 version
           OUT_RUN=$(./build/pxc-linux-x64 run tests/full_test.px)
           echo "Native run: $OUT_RUN"
@@ -67,7 +67,10 @@ jobs:
           echo "Native runb: $OUT_VM1 | Stage-0 runb: $OUT_VM0"
           echo "$OUT_VM1" | grep -q "FULL_TEST_OK:120:15"
           echo "$OUT_VM0" | grep -q "FULL_TEST_OK:120:15"
-          ls -lh build/pxc*
+
+          # Stage-2 Self-Compile Check (pxc compiles compiler/pxc.px -> pxb)
+          ./build/pxc-linux-x64 pxb compiler/pxc.px build/pxc_stage2.pxb
+          ls -lh build/pxc* build/pxc_stage2.pxb
 
       - name: Publish Release (px-latest)
         env:
@@ -83,5 +86,5 @@ jobs:
           else
             gh release create "$TAG" $FILES -R "${{ github.repository }}" \
               --target main --title "PX Universal Compiler v1.0 (Latest)" \
-              --notes "Pure .px self-hosted Stage-1 compiler + native PXB1 VM (Android ARM64, Linux x64, Windows x64) + Stage-0 pxc.jar."
+              --notes "Stage-0 Universal pxc.jar + Stage-1/2 self-compiled native binaries (Android ARM64, Linux x64, Windows x64)."
           fi
