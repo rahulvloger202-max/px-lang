@@ -1962,7 +1962,7 @@ fn listPkgs()
     i += 1
   return 0
 
-# ==================== MULTIVERSE V2.0 (REAL IMPORTS + NATIVE AOT ENGINE) ====================
+# ==================== MULTIVERSE V2.2 (IMPORTS + FULL NATIVE AOT: STRINGS, LISTS, FILES, ABCD) ====================
 
 fn mvPop(arr)
   let out = []
@@ -2006,6 +2006,9 @@ fn mvIndent(line)
     i += 1
   return ind
 
+fn mvIsIdCh(c)
+  return mvFind("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", c, 0) >= 0
+
 fn preprocessImports(src)
   let lines = str.lines(src)
   let seen = []
@@ -2040,49 +2043,279 @@ fn preprocessImports(src)
     i += 1
   return out
 
-fn mvCExpr(e)
+fn mvSplitTop(s, sep)
+  let out = []
+  let cur = ""
+  let i = 0
+  let n = len(s)
+  let inQ = false
+  let par = 0
+  let c = ""
+  let isSep = false
+  while i < n
+    c = s[i]
+    if c == "\\" and inQ and i + 1 < n
+      cur += c + s[i + 1]
+      i += 2
+      continue
+    if c == "\""
+      inQ = not inQ
+      cur += c
+      i += 1
+      continue
+    if not inQ
+      if c == "(" or c == "[": par += 1
+      elif c == ")" or c == "]": par -= 1
+      isSep = (par == 0 and c == sep)
+      if isSep and sep == "+"
+        if (i + 1 < n and (s[i + 1] == "=" or s[i + 1] == "+")) or (i > 0 and s[i - 1] == "+")
+          isSep = false
+      if isSep
+        out.add(mvTrim(cur))
+        cur = ""
+        i += 1
+        continue
+    cur += c
+    i += 1
+  if mvTrim(cur) != "": out.add(mvTrim(cur))
+  return out
+
+fn mvFindTopEq(s, op)
+  let i = 0
+  let n = len(s)
+  let inQ = false
+  let par = 0
+  let c = ""
+  while i + 1 < n
+    c = s[i]
+    if c == "\\" and inQ and i + 1 < n
+      i += 2
+      continue
+    if c == "\""
+      inQ = not inQ
+      i += 1
+      continue
+    if not inQ
+      if c == "(" or c == "[": par += 1
+      elif c == ")" or c == "]": par -= 1
+      if par == 0 and substr(s, i, i + 2) == op: return i
+    i += 1
+  return -1
+
+fn mvRewriteSub(expr, vname, fnName)
+  let out = ""
+  let i = 0
+  let n = len(expr)
+  let m = len(vname)
+  let inQ = false
+  let c = ""
+  let prevOk = false
+  let j = 0
+  let depth = 0
+  let endB = -1
+  let idx = ""
+  while i < n
+    c = expr[i]
+    if c == "\\" and inQ and i + 1 < n
+      out += c + expr[i + 1]
+      i += 2
+      continue
+    if c == "\""
+      inQ = not inQ
+      out += c
+      i += 1
+      continue
+    if not inQ and i + m < n and substr(expr, i, i + m + 1) == vname + "["
+      prevOk = (i == 0) ? true : (not mvIsIdCh(expr[i - 1]))
+      if prevOk
+        j = i + m + 1
+        depth = 1
+        endB = -1
+        while j < n
+          if expr[j] == "[": depth += 1
+          elif expr[j] == "]"
+            depth -= 1
+            if depth == 0
+              endB = j
+              break
+          j += 1
+        if endB > 0
+          idx = substr(expr, i + m + 1, endB)
+          out += fnName + "(&" + vname + ", (long long)(" + idx + "))"
+          i = endB + 1
+          continue
+    out += c
+    i += 1
+  return out
+
+fn mvIsStrAtom(t, strVars, slistVars)
+  let r = mvTrim(t)
+  if len(r) == 0: return false
+  if startsWith(r, "len(") or startsWith(r, "file.exists(") or startsWith(r, "file.write("): return false
+  if startsWith(r, "file.read(") or startsWith(r, "toText("): return true
+  if startsWith(r, "\"") and substr(r, len(r) - 1, len(r)) == "\"": return true
+  if mvHas(strVars, r): return true
+  let i = 0
+  while i < len(slistVars)
+    if startsWith(r, slistVars[i] + "["): return true
+    i += 1
+  return false
+
+fn mvIsStrExpr(e, strVars, slistVars)
+  let r = mvTrim(e)
+  if mvIsStrAtom(r, strVars, slistVars): return true
+  let parts = mvSplitTop(r, "+")
+  if len(parts) > 1
+    let i = 0
+    while i < len(parts)
+      if mvIsStrAtom(parts[i], strVars, slistVars): return true
+      i += 1
+  return false
+
+fn mvRewriteCore(e, strVars, listVars, slistVars)
   let r = mvTrim(e)
   r = mvRepl(r, " and ", " && ")
   r = mvRepl(r, " or ", " || ")
   if startsWith(r, "not "): r = "!(" + substr(r, 4, len(r)) + ")"
   r = mvRepl(r, " not ", " !")
+  r = mvRepl(r, "file.read(", "px_file_read(")
+  r = mvRepl(r, "file.write(", "px_file_write(")
+  r = mvRepl(r, "file.exists(", "px_file_exists(")
+  r = mvRepl(r, "toText(", "px_int_to_str(")
+  let i = 0
+  while i < len(strVars)
+    r = mvRepl(r, "len(" + strVars[i] + ")", "px_str_len(" + strVars[i] + ")")
+    i += 1
+  i = 0
+  while i < len(listVars)
+    r = mvRepl(r, "len(" + listVars[i] + ")", "px_list_len(&" + listVars[i] + ")")
+    r = mvRewriteSub(r, listVars[i], "px_list_get")
+    i += 1
+  i = 0
+  while i < len(slistVars)
+    r = mvRepl(r, "len(" + slistVars[i] + ")", "px_slist_len(&" + slistVars[i] + ")")
+    r = mvRewriteSub(r, slistVars[i], "px_slist_get")
+    i += 1
+  r = mvRepl(r, "len(\"", "px_str_len(\"")
   return r
 
-fn mvEmitPrint(rest, strVars, fltVars)
+fn mvCExpr(e, strVars, fltVars, listVars, slistVars)
+  let r = mvTrim(e)
+  if mvFind(r, " and ", 0) < 0 and mvFind(r, " or ", 0) < 0
+    let eqi = mvFindTopEq(r, "==")
+    if eqi > 0
+      let lhs = mvTrim(substr(r, 0, eqi))
+      let rhs = mvTrim(substr(r, eqi + 2, len(r)))
+      if mvIsStrExpr(lhs, strVars, slistVars) or mvIsStrExpr(rhs, strVars, slistVars)
+        return "px_str_eq(" + mvCExpr(lhs, strVars, fltVars, listVars, slistVars) + ", " + mvCExpr(rhs, strVars, fltVars, listVars, slistVars) + ")"
+    let nei = mvFindTopEq(r, "!=")
+    if nei > 0
+      let lhs = mvTrim(substr(r, 0, nei))
+      let rhs = mvTrim(substr(r, nei + 2, len(r)))
+      if mvIsStrExpr(lhs, strVars, slistVars) or mvIsStrExpr(rhs, strVars, slistVars)
+        return "(!px_str_eq(" + mvCExpr(lhs, strVars, fltVars, listVars, slistVars) + ", " + mvCExpr(rhs, strVars, fltVars, listVars, slistVars) + "))"
+  let parts = mvSplitTop(r, "+")
+  if len(parts) > 1 and mvIsStrExpr(r, strVars, slistVars)
+    let acc = ""
+    let i = 0
+    let pt = ""
+    let ce = ""
+    while i < len(parts)
+      pt = parts[i]
+      if mvIsStrExpr(pt, strVars, slistVars)
+        ce = mvRewriteCore(pt, strVars, listVars, slistVars)
+      elif mvHas(fltVars, mvTrim(pt))
+        ce = "px_flt_to_str((double)(" + mvRewriteCore(pt, strVars, listVars, slistVars) + "))"
+      else
+        ce = "px_int_to_str((long long)(" + mvRewriteCore(pt, strVars, listVars, slistVars) + "))"
+      if i == 0: acc = ce
+      else: acc = "px_str_cat(" + acc + ", " + ce + ")"
+      i += 1
+    return acc
+  return mvRewriteCore(r, strVars, listVars, slistVars)
+
+fn mvEmitPrint(rest, strVars, fltVars, listVars, slistVars)
   let r = mvTrim(rest)
   let cp = -1
   if startsWith(r, "\""): cp = mvFind(r, "\",", 0)
   if cp > 0
     let p1 = substr(r, 0, cp + 1)
     let p2 = mvTrim(substr(r, cp + 2, len(r)))
-    if startsWith(p2, "\"") or mvHas(strVars, p2): return "printf(\"%s%s\\n\", " + p1 + ", " + p2 + ");"
-    if mvHas(fltVars, p2): return "printf(\"%s%g\\n\", " + p1 + ", (double)(" + p2 + "));"
-    return "printf(\"%s%lld\\n\", " + p1 + ", (long long)(" + p2 + "));"
-  if startsWith(r, "\"") or mvHas(strVars, r): return "printf(\"%s\\n\", " + r + ");"
-  if mvHas(fltVars, r): return "printf(\"%g\\n\", (double)(" + r + "));"
-  return "printf(\"%lld\\n\", (long long)(" + r + "));"
+    let ce = mvCExpr(p2, strVars, fltVars, listVars, slistVars)
+    if mvIsStrExpr(p2, strVars, slistVars): return "printf(\"%s%s\\n\", " + p1 + ", " + ce + ");"
+    if mvHas(fltVars, p2): return "printf(\"%s%g\\n\", " + p1 + ", (double)(" + ce + "));"
+    return "printf(\"%s%lld\\n\", " + p1 + ", (long long)(" + ce + "));"
+  let ce = mvCExpr(r, strVars, fltVars, listVars, slistVars)
+  if mvIsStrExpr(r, strVars, slistVars): return "printf(\"%s\\n\", " + ce + ");"
+  if mvHas(fltVars, r): return "printf(\"%g\\n\", (double)(" + ce + "));"
+  return "printf(\"%lld\\n\", (long long)(" + ce + "));"
 
-fn mvSimpleCStmt(tr, strVars, fltVars)
-  if startsWith(tr, "print "): return mvEmitPrint(substr(tr, 6, len(tr)), strVars, fltVars)
-  if startsWith(tr, "dikhao "): return mvEmitPrint(substr(tr, 7, len(tr)), strVars, fltVars)
-  if tr == "return": return "return 0;"
-  if startsWith(tr, "return "): return "return (" + mvCExpr(substr(tr, 7, len(tr))) + ");"
+fn mvSimpleCStmt(tr, strVars, fltVars, listVars, slistVars)
+  if startsWith(tr, "print "): return mvEmitPrint(substr(tr, 6, len(tr)), strVars, fltVars, listVars, slistVars)
+  if startsWith(tr, "dikhao "): return mvEmitPrint(substr(tr, 7, len(tr)), strVars, fltVars, listVars, slistVars)
+  if tr == "return" or tr == "bhejo": return "return 0;"
+  if startsWith(tr, "return "): return "return (" + mvCExpr(substr(tr, 7, len(tr)), strVars, fltVars, listVars, slistVars) + ");"
+  if startsWith(tr, "bhejo "): return "return (" + mvCExpr(substr(tr, 6, len(tr)), strVars, fltVars, listVars, slistVars) + ");"
   if tr == "break" or tr == "ruko": return "break;"
   if tr == "continue" or tr == "aage": return "continue;"
-  if startsWith(tr, "let ")
-    let rest = mvTrim(substr(tr, 4, len(tr)))
+  if startsWith(tr, "let ") or startsWith(tr, "rakho ")
+    let rest = startsWith(tr, "let ") ? mvTrim(substr(tr, 4, len(tr))) : mvTrim(substr(tr, 6, len(tr)))
     let eq = mvFind(rest, "=", 0)
     if eq > 0
       let vn = mvTrim(substr(rest, 0, eq))
       let vv = mvTrim(substr(rest, eq + 1, len(rest)))
-      if startsWith(vv, "\"") or mvHas(strVars, vv)
+      if startsWith(vv, "[") and substr(vv, len(vv) - 1, len(vv)) == "]"
+        let inner = mvTrim(substr(vv, 1, len(vv) - 1))
+        let items = inner == "" ? [] : mvSplitTop(inner, ",")
+        let isSL = (mvFind(inner, "\"", 0) >= 0)
+        let outL = ""
+        let k = 0
+        if isSL
+          slistVars.add(vn)
+          outL = "PxSList " + vn + " = px_slist_new();"
+          while k < len(items)
+            outL += " px_slist_add(&" + vn + ", " + mvCExpr(items[k], strVars, fltVars, listVars, slistVars) + ");"
+            k += 1
+          return outL
+        else
+          listVars.add(vn)
+          outL = "PxList " + vn + " = px_list_new();"
+          while k < len(items)
+            outL += " px_list_add(&" + vn + ", (long long)(" + mvCExpr(items[k], strVars, fltVars, listVars, slistVars) + "));"
+            k += 1
+          return outL
+      if mvIsStrExpr(vv, strVars, slistVars)
         strVars.add(vn)
-        return "const char* " + vn + " = " + vv + ";"
-      if mvFind(vv, ".", 0) >= 0 and mvFind(vv, "(", 0) < 0
+        return "const char* " + vn + " = " + mvCExpr(vv, strVars, fltVars, listVars, slistVars) + ";"
+      if mvFind(vv, ".", 0) >= 0 and mvFind(vv, "(", 0) < 0 and mvFind(vv, "[", 0) < 0
         fltVars.add(vn)
         return "double " + vn + " = " + vv + ";"
-      return "long long " + vn + " = (long long)(" + mvCExpr(vv) + ");"
-  return mvCExpr(tr) + ";"
+      return "long long " + vn + " = (long long)(" + mvCExpr(vv, strVars, fltVars, listVars, slistVars) + ");"
+  let ap = mvFind(tr, ".add(", 0)
+  if ap > 0 and substr(tr, len(tr) - 1, len(tr)) == ")"
+    let lv = mvTrim(substr(tr, 0, ap))
+    let arg = mvTrim(substr(tr, ap + 5, len(tr) - 1))
+    if mvHas(slistVars, lv): return "px_slist_add(&" + lv + ", " + mvCExpr(arg, strVars, fltVars, listVars, slistVars) + ");"
+    if mvHas(listVars, lv): return "px_list_add(&" + lv + ", (long long)(" + mvCExpr(arg, strVars, fltVars, listVars, slistVars) + "));"
+  let peq = mvFind(tr, "+=", 0)
+  if peq > 0
+    let lhs = mvTrim(substr(tr, 0, peq))
+    let rhs = mvTrim(substr(tr, peq + 2, len(tr)))
+    if mvHas(strVars, lhs)
+      let rce = mvIsStrExpr(rhs, strVars, slistVars) ? mvCExpr(rhs, strVars, fltVars, listVars, slistVars) : "px_int_to_str((long long)(" + mvCExpr(rhs, strVars, fltVars, listVars, slistVars) + "))"
+      return lhs + " = px_str_cat(" + lhs + ", " + rce + ");"
+    return lhs + " += (" + mvCExpr(rhs, strVars, fltVars, listVars, slistVars) + ");"
+  let lb = mvFind(tr, "[", 0)
+  let eqi = mvFind(tr, "=", 0)
+  if lb > 0 and eqi > lb and mvFind(tr, "==", 0) != eqi
+    let rb = mvFind(tr, "]", lb)
+    if rb > lb and rb < eqi
+      let lv = mvTrim(substr(tr, 0, lb))
+      let idx = mvTrim(substr(tr, lb + 1, rb))
+      let rhs = mvTrim(substr(tr, eqi + 1, len(tr)))
+      if mvHas(slistVars, lv): return "px_slist_set(&" + lv + ", (long long)(" + mvCExpr(idx, strVars, fltVars, listVars, slistVars) + "), " + mvCExpr(rhs, strVars, fltVars, listVars, slistVars) + ");"
+      if mvHas(listVars, lv): return "px_list_set(&" + lv + ", (long long)(" + mvCExpr(idx, strVars, fltVars, listVars, slistVars) + "), (long long)(" + mvCExpr(rhs, strVars, fltVars, listVars, slistVars) + "));"
+  return mvCExpr(tr, strVars, fltVars, listVars, slistVars) + ";"
 
 fn mvFnParams(pstr)
   let s = mvTrim(pstr)
@@ -2114,6 +2347,8 @@ fn compileNativeC(src)
   let indStack = []
   let strVars = []
   let fltVars = []
+  let listVars = []
+  let slistVars = []
   let inFn = false
   let i = 0
   let raw = ""
@@ -2162,49 +2397,49 @@ fn compileNativeC(src)
       rest = startsWith(tr, "if ") ? mvTrim(substr(tr, 3, len(tr))) : mvTrim(substr(tr, 5, len(tr)))
       col = mvFind(rest, ":", 0)
       if col > 0
-        cnd = mvCExpr(substr(rest, 0, col))
+        cnd = mvCExpr(substr(rest, 0, col), strVars, fltVars, listVars, slistVars)
         bstmt = mvTrim(substr(rest, col + 1, len(rest)))
-        emit = "if (" + cnd + ") " + LB + " " + mvSimpleCStmt(bstmt, strVars, fltVars) + " " + RB + "\n"
+        emit = "if (" + cnd + ") " + LB + " " + mvSimpleCStmt(bstmt, strVars, fltVars, listVars, slistVars) + " " + RB + "\n"
       else
-        emit = "if (" + mvCExpr(rest) + ") " + LB + "\n"
+        emit = "if (" + mvCExpr(rest, strVars, fltVars, listVars, slistVars) + ") " + LB + "\n"
         pushBlock = true
-    elif startsWith(tr, "elif ")
-      rest = mvTrim(substr(tr, 5, len(tr)))
+    elif startsWith(tr, "elif ") or startsWith(tr, "nahi_to ")
+      rest = startsWith(tr, "elif ") ? mvTrim(substr(tr, 5, len(tr))) : mvTrim(substr(tr, 8, len(tr)))
       col = mvFind(rest, ":", 0)
       if col > 0
-        cnd = mvCExpr(substr(rest, 0, col))
+        cnd = mvCExpr(substr(rest, 0, col), strVars, fltVars, listVars, slistVars)
         bstmt = mvTrim(substr(rest, col + 1, len(rest)))
-        emit = "else if (" + cnd + ") " + LB + " " + mvSimpleCStmt(bstmt, strVars, fltVars) + " " + RB + "\n"
+        emit = "else if (" + cnd + ") " + LB + " " + mvSimpleCStmt(bstmt, strVars, fltVars, listVars, slistVars) + " " + RB + "\n"
       else
-        emit = "else if (" + mvCExpr(rest) + ") " + LB + "\n"
+        emit = "else if (" + mvCExpr(rest, strVars, fltVars, listVars, slistVars) + ") " + LB + "\n"
         pushBlock = true
     elif tr == "else" or tr == "warna" or tr == "else:" or tr == "warna:"
       emit = "else " + LB + "\n"
       pushBlock = true
     elif startsWith(tr, "else:") or startsWith(tr, "warna:")
       rest = startsWith(tr, "else:") ? mvTrim(substr(tr, 5, len(tr))) : mvTrim(substr(tr, 6, len(tr)))
-      emit = "else " + LB + " " + mvSimpleCStmt(rest, strVars, fltVars) + " " + RB + "\n"
+      emit = "else " + LB + " " + mvSimpleCStmt(rest, strVars, fltVars, listVars, slistVars) + " " + RB + "\n"
     elif startsWith(tr, "while ") or startsWith(tr, "jabtak ")
       rest = startsWith(tr, "while ") ? mvTrim(substr(tr, 6, len(tr))) : mvTrim(substr(tr, 7, len(tr)))
-      emit = "while (" + mvCExpr(rest) + ") " + LB + "\n"
+      emit = "while (" + mvCExpr(rest, strVars, fltVars, listVars, slistVars) + ") " + LB + "\n"
       pushBlock = true
-    elif startsWith(tr, "for ")
+    elif startsWith(tr, "for ") or startsWith(tr, "har ")
       rest = mvTrim(substr(tr, 4, len(tr)))
       inp = mvFind(rest, " in ", 0)
       if inp > 0
         vname = mvTrim(substr(rest, 0, inp))
         rng = mvTrim(substr(rest, inp + 4, len(rest)))
         dd = mvFind(rng, "..", 0)
-        lo = dd > 0 ? mvTrim(substr(rng, 0, dd)) : "0"
-        hi = dd > 0 ? mvTrim(substr(rng, dd + 2, len(rng))) : rng
+        lo = dd > 0 ? mvCExpr(substr(rng, 0, dd), strVars, fltVars, listVars, slistVars) : "0"
+        hi = dd > 0 ? mvCExpr(substr(rng, dd + 2, len(rng)), strVars, fltVars, listVars, slistVars) : mvCExpr(rng, strVars, fltVars, listVars, slistVars)
         emit = "for (long long " + vname + " = " + lo + "; " + vname + " < " + hi + "; " + vname + "++) " + LB + "\n"
         pushBlock = true
-    elif startsWith(tr, "repeat ")
+    elif startsWith(tr, "repeat ") or startsWith(tr, "dohrao ")
       rest = mvTrim(substr(tr, 7, len(tr)))
-      emit = "for (long long _r" + toText(i) + " = 0; _r" + toText(i) + " < " + mvCExpr(rest) + "; _r" + toText(i) + "++) " + LB + "\n"
+      emit = "for (long long _r" + toText(i) + " = 0; _r" + toText(i) + " < " + mvCExpr(rest, strVars, fltVars, listVars, slistVars) + "; _r" + toText(i) + "++) " + LB + "\n"
       pushBlock = true
     else
-      emit = mvSimpleCStmt(tr, strVars, fltVars) + "\n"
+      emit = mvSimpleCStmt(tr, strVars, fltVars, listVars, slistVars) + "\n"
     if inFn: fnCode += emit
     else: mainCode += emit
     if pushBlock: indStack.add(ind)
@@ -2213,8 +2448,28 @@ fn compileNativeC(src)
     indStack = mvPop(indStack)
     if inFn: fnCode += RB + "\n"
     else: mainCode += RB + "\n"
-  let hdr = "/* Generated by PX Multiverse v2.0 Native AOT Compiler (-O3 C++ Speed) */\n"
+  let hdr = "/* Generated by PX Multiverse v2.2 Native AOT Compiler (-O3 C++ Speed) */\n"
   hdr += "#include <stdio.h>\n#include <stdlib.h>\n#include <stdint.h>\n#include <stdbool.h>\n#include <string.h>\n#include <math.h>\n\n"
+  hdr += "static const char* px_str_cat(const char* a, const char* b) " + LB + " if(!a)a=\"\"; if(!b)b=\"\"; size_t la=strlen(a), lb=strlen(b); char* r=(char*)malloc(la+lb+1); if(!r)return \"\"; memcpy(r,a,la); memcpy(r+la,b,lb+1); return r; " + RB + "\n"
+  hdr += "static const char* px_int_to_str(long long v) " + LB + " char* r=(char*)malloc(32); if(!r)return \"\"; snprintf(r,32,\"%lld\",v); return r; " + RB + "\n"
+  hdr += "static const char* px_flt_to_str(double v) " + LB + " char* r=(char*)malloc(64); if(!r)return \"\"; snprintf(r,64,\"%g\",v); return r; " + RB + "\n"
+  hdr += "static long long px_str_len(const char* s) " + LB + " return s ? (long long)strlen(s) : 0; " + RB + "\n"
+  hdr += "static int px_str_eq(const char* a, const char* b) " + LB + " if(!a)a=\"\"; if(!b)b=\"\"; return strcmp(a,b)==0; " + RB + "\n"
+  hdr += "static long long px_file_exists(const char* p) " + LB + " FILE* f=fopen(p,\"r\"); if(f)" + LB + " fclose(f); return 1; " + RB + " return 0; " + RB + "\n"
+  hdr += "static long long px_file_write(const char* p, const char* d) " + LB + " FILE* f=fopen(p,\"wb\"); if(!f)return 0; if(d)fwrite(d,1,strlen(d),f); fclose(f); return 1; " + RB + "\n"
+  hdr += "static const char* px_file_read(const char* p) " + LB + " FILE* f=fopen(p,\"rb\"); if(!f)return \"\"; fseek(f,0,SEEK_END); long sz=ftell(f); fseek(f,0,SEEK_SET); if(sz<0)sz=0; char* b=(char*)malloc((size_t)sz+1); if(!b)" + LB + " fclose(f); return \"\"; " + RB + " size_t rd=fread(b,1,(size_t)sz,f); b[rd]=0; fclose(f); return b; " + RB + "\n"
+  hdr += "typedef struct " + LB + " long long* data; long long len; long long cap; " + RB + " PxList;\n"
+  hdr += "static PxList px_list_new(void) " + LB + " PxList l = " + LB + " NULL, 0, 0 " + RB + "; return l; " + RB + "\n"
+  hdr += "static void px_list_add(PxList* l, long long v) " + LB + " if(l->len>=l->cap)" + LB + " l->cap=l->cap?l->cap*2:8; l->data=(long long*)realloc(l->data,(size_t)l->cap*sizeof(long long)); " + RB + " l->data[l->len++]=v; " + RB + "\n"
+  hdr += "static long long px_list_get(PxList* l, long long i) " + LB + " return (i>=0 && i<l->len)?l->data[i]:0; " + RB + "\n"
+  hdr += "static void px_list_set(PxList* l, long long i, long long v) " + LB + " if(i>=0 && i<l->len)l->data[i]=v; " + RB + "\n"
+  hdr += "static long long px_list_len(PxList* l) " + LB + " return l->len; " + RB + "\n"
+  hdr += "typedef struct " + LB + " const char** data; long long len; long long cap; " + RB + " PxSList;\n"
+  hdr += "static PxSList px_slist_new(void) " + LB + " PxSList l = " + LB + " NULL, 0, 0 " + RB + "; return l; " + RB + "\n"
+  hdr += "static void px_slist_add(PxSList* l, const char* v) " + LB + " if(l->len>=l->cap)" + LB + " l->cap=l->cap?l->cap*2:8; l->data=(const char**)realloc(l->data,(size_t)l->cap*sizeof(const char*)); " + RB + " l->data[l->len++]=v?v:\"\"; " + RB + "\n"
+  hdr += "static const char* px_slist_get(PxSList* l, long long i) " + LB + " return (i>=0 && i<l->len)?l->data[i]:\"\"; " + RB + "\n"
+  hdr += "static void px_slist_set(PxSList* l, long long i, const char* v) " + LB + " if(i>=0 && i<l->len)l->data[i]=v?v:\"\"; " + RB + "\n"
+  hdr += "static long long px_slist_len(PxSList* l) " + LB + " return l->len; " + RB + "\n\n"
   return hdr + fnCode + "\nint main(int argc, char** argv) " + LB + "\n" + mainCode + "return 0;\n" + RB + "\n"
 
 # ==================== MULTIVERSE V2.1 (ZERO-PYTHON NATIVE C11 SOCKET SERVER) ====================
@@ -2372,7 +2627,7 @@ fn compileNativeServer(src)
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v2.1 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
+  print "pxc v2.2 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
   print "  pxc native   <file.px> [out]      Compile .px to C++ speed Native Machine Code (-O3)"
   print "  pxc new      <type> [file.px]     Create app / web / game / server / console"
   print "  pxc build    <file.px> [out]      Auto-build App / Web / Game / Server / PXB"
@@ -2393,12 +2648,12 @@ if cmd == "" or cmd == "help" or cmd == "-h"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v2.1 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v2.2 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
   sys.exit(0)
 
 if cmd == "doctor"
   print "=== PX Multiverse Doctor ==="
-  print "Version : pxc v2.1 Multiverse Native"
+  print "Version : pxc v2.2 Multiverse Native"
   print "Platform: " + sys.os() + "/" + sys.arch()
   print "Engines : Native AOT (-O3 C11), PXB1 VM, App, Web, Game, Server, DB"
   print "Tools   : native, new, build, run, serve, install, pkgs, manifest"
