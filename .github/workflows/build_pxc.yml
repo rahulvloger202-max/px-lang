@@ -31,17 +31,16 @@ jobs:
       - name: Verify All 6 Backends (selfcheck)
         run: java -jar build/pxc.jar selfcheck
 
-      - name: Build Stage-1 Native Compilers (Linux, Android ARM64, Windows)
+      - name: Build Stage-1 Pure-.px Native Compilers (Linux, Android ARM64, Windows)
         run: |
-          java -jar build/pxc.jar init compiler build/PxSelfHost
-          java -jar build/pxc.jar cpp build/PxSelfHost/main.px build/stage1_cpp
+          java -jar build/pxc.jar cpp compiler/pxc.px build/stage1_cpp
           CPP_FILE=$(find build/stage1_cpp -name main.cpp | head -n 1)
           echo "Using C++ source: $CPP_FILE"
 
           # 1. Linux x64 (Data Center / Servers)
-          g++ -std=c++17 -O2 -pthread "$CPP_FILE" -o build/pxc-linux-x64
+          g++ -std=c++17 -O2 -s -pthread "$CPP_FILE" -o build/pxc-linux-x64
 
-          # 2. Android ARM64 (Direct run in PrimX pxp$)
+          # 2. Android ARM64 (Compact & gzipped for PrimX pxp$)
           NDK_CXX=$(find "${ANDROID_NDK_LATEST_HOME:-/usr/local/lib/android/sdk/ndk}" -name "aarch64-linux-android28-clang++" 2>/dev/null | head -n 1)
           if [ -n "$NDK_CXX" ]; then
             "$NDK_CXX" -std=c++17 -Os -s -ffunction-sections -fdata-sections -Wl,--gc-sections -static-libstdc++ -pthread "$CPP_FILE" -o build/pxc-android-arm64
@@ -53,14 +52,21 @@ jobs:
           # 3. Windows x64 (.exe)
           sudo apt-get update -qq && sudo apt-get install -y -qq g++-mingw-w64-x86-64 || true
           if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
-            x86_64-w64-mingw32-g++ -std=c++17 -O2 -static -pthread "$CPP_FILE" -lws2_32 -o build/pxc-windows-x64.exe || true
+            x86_64-w64-mingw32-g++ -std=c++17 -Os -s -static -pthread "$CPP_FILE" -lws2_32 -o build/pxc-windows-x64.exe || true
           fi
 
-          # Live Self-Host Test: Stage-1 compiles tests/hello.px -> .pxb -> VM runs it
-          ./build/pxc-linux-x64 tests/hello.px build/hello.pxb
-          OUT=$(java -jar build/pxc.jar runb build/hello.pxb)
-          echo "Stage-1 Output: $OUT"
-          echo "$OUT" | grep -q "42"
+          # Verify Stage-1 Native Compiler + Native VM + Stage-0 Cross-Check
+          ./build/pxc-linux-x64 version
+          OUT_RUN=$(./build/pxc-linux-x64 run tests/full_test.px)
+          echo "Native run: $OUT_RUN"
+          echo "$OUT_RUN" | grep -q "FULL_TEST_OK:120:15"
+
+          ./build/pxc-linux-x64 pxb tests/full_test.px build/full_test.pxb
+          OUT_VM1=$(./build/pxc-linux-x64 runb build/full_test.pxb)
+          OUT_VM0=$(java -jar build/pxc.jar runb build/full_test.pxb)
+          echo "Native runb: $OUT_VM1 | Stage-0 runb: $OUT_VM0"
+          echo "$OUT_VM1" | grep -q "FULL_TEST_OK:120:15"
+          echo "$OUT_VM0" | grep -q "FULL_TEST_OK:120:15"
           ls -lh build/pxc*
 
       - name: Publish Release (px-latest)
@@ -76,6 +82,6 @@ jobs:
             gh release upload "$TAG" $FILES --clobber -R "${{ github.repository }}"
           else
             gh release create "$TAG" $FILES -R "${{ github.repository }}" \
-              --target main --title "PX Universal Compiler (Latest)" \
-              --notes "Stage-0 Universal pxc.jar + Stage-1 Native binaries (Android ARM64, Linux x64, Windows x64)."
+              --target main --title "PX Universal Compiler v1.0 (Latest)" \
+              --notes "Pure .px self-hosted Stage-1 compiler + native PXB1 VM (Android ARM64, Linux x64, Windows x64) + Stage-0 pxc.jar."
           fi
