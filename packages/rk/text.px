@@ -1,0 +1,3 @@
+# RK Official Package: rk/text
+fn banner(msg)
+  return "=== " + toText(msg) + " ==="
