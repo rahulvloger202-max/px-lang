@@ -1,0 +1,6 @@
+console "PX DB Test"
+use db
+
+db.save("lang", "PX Multiverse")
+db.save("ver", "1.2")
+print "DB OK: " + db.load("lang", "") + " v" + db.load("ver", "")
