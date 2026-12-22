@@ -1,0 +1,32 @@
+console "PX v2.2 Native Full Language Test"
+use "rk/math"
+
+kaam jod(a, b)
+  bhejo a + b
+
+rakho naam = "Rahul"
+rakho greeting = "Namaste " + naam + " from PX v2.2!"
+dikhao greeting
+dikhao "Name Len: ", len(naam)
+
+agar naam == "Rahul"
+  dikhao "Match: OK"
+warna
+  dikhao "Match: NO"
+
+rakho nums = [10, 20, 30]
+nums.add(40)
+nums.add(jod(25, 25))
+rakho sum = 0
+har i in 0..len(nums)
+  sum += nums[i]
+dikhao "List Len: ", len(nums)
+dikhao "List Sum: ", sum
+
+rakho dost = ["Amit", "Neha"]
+dost.add("Rahul")
+dikhao "Last Dost: ", dost[2]
+
+file.write("px_v22_io.txt", greeting)
+rakho loaded = file.read("px_v22_io.txt")
+dikhao "File IO: ", loaded
