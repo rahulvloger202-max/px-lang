@@ -74,6 +74,45 @@ jobs:
           test -s build/pxc_stage2.pxb
           ls -lh build/pxc* build/pxc_stage2.pxb
 
+      - name: Verify Multiverse v2.1 (Native AOT -O3 Speed + Zero-Python C11 Server)
+        run: |
+          set -e
+          PXC=$(find . -maxdepth 3 -type f -name 'pxc-linux-x64' | head -n 1)
+          chmod +x "$PXC"
+          echo "=== Using: $PXC ==="
+          "$PXC" doctor
+          "$PXC" install rk/math
+          "$PXC" run tests/pkg_import.px
+          "$PXC" build tests/rk_site.px /tmp/rk_site.html
+          "$PXC" build tests/space_game.px /tmp/space_game.html
+          "$PXC" build tests/notes_app.px /tmp/notes_app.html
+          "$PXC" manifest tests/notes_app.px /tmp/AndroidManifest.xml
+          echo "=== [AOT -O3] Compiling & Running 10-Crore Native Benchmark ==="
+          "$PXC" native tests/speed_native.px /tmp/px_speed
+          python3 -c 'import subprocess, time; t=time.perf_counter(); out=subprocess.check_output(["/tmp/px_speed"]).decode(); dt=(time.perf_counter()-t)*1000; print(out.strip()); print(f"CLOUD NATIVE -O3 SPEED: {dt:.2f} ms")'
+          echo "=== [Native C11] Compiling & Testing Zero-Python Socket Server ==="
+          "$PXC" nserver tests/rk_api.px /tmp/px_nsrv
+          python3 - << 'EOF'
+          import subprocess, time, urllib.request, json, os
+          if os.path.exists("pxdb_users.jsonl"): os.remove("pxdb_users.jsonl")
+          pr = subprocess.Popen(["/tmp/px_nsrv", "18099"])
+          try:
+            for _ in range(25):
+              try:
+                r0 = json.loads(urllib.request.urlopen("http://127.0.0.1:18099/").read())
+                break
+              except Exception:
+                time.sleep(0.1)
+            req = urllib.request.Request("http://127.0.0.1:18099/users", data=b'{"name":"Rahul"}', headers={"Content-Type":"application/json"}, method="POST")
+            r1 = json.loads(urllib.request.urlopen(req).read())
+            r2 = json.loads(urllib.request.urlopen("http://127.0.0.1:18099/users").read())
+            assert r0["ok"] and r1["ok"] and r2["ok"] and r2["data"][0]["name"] == "Rahul"
+            print("CLOUD NATIVE C11 SERVER LIVE OK:", r0["app"], "| User:", r2["data"][0]["name"])
+          finally:
+            pr.terminate()
+            pr.wait()
+          EOF
+
       - name: Publish Release (px-latest)
         env:
           GH_TOKEN: ${{ github.token }}
