@@ -1,0 +1,10 @@
+server "RK Multiverse API" port 8080
+allow internet
+use db, json
+
+db "rk_data.json"
+
+route GET "/" -> {"ok": true, "app": "RK Multiverse API", "v": "1.2"}
+route GET "/users" -> db.all("users")
+route POST "/users" -> db.add("users", body)
+route DELETE "/users" -> db.clear("users")
