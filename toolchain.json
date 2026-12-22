@@ -1,6 +1,6 @@
 {
   "name": "PX Multiverse Toolchain",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "tag": "px-latest",
   "repo": "rahulvloger202-max/px-lang",
   "targets": [
@@ -10,7 +10,8 @@
     "server",
     "console",
     "db",
-    "manifest"
+    "manifest",
+    "apk"
   ],
   "binaries": {
     "android-arm64": "https://github.com/rahulvloger202-max/px-lang/releases/download/px-latest/pxc-android-arm64.gz",
