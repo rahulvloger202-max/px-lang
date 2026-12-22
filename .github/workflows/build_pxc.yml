@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: px-build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-pxc:
     runs-on: ubuntu-latest
