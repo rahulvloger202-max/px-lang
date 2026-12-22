@@ -1,0 +1,4 @@
+console "PX Real Import Test"
+use "rk/math"
+
+print "IMPORT OK: clamp=" + toText(clamp(99, 0, 50)) + " square=" + toText(square(7))
