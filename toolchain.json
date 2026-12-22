@@ -1,6 +1,6 @@
 {
   "name": "PX Multiverse Toolchain",
-  "version": "1.4.0",
+  "version": "2.1.0",
   "tag": "px-latest",
   "repo": "rahulvloger202-max/px-lang",
   "targets": [
@@ -17,5 +17,15 @@
     "linux-x64": "https://github.com/rahulvloger202-max/px-lang/releases/download/px-latest/pxc-linux-x64",
     "windows-x64": "https://github.com/rahulvloger202-max/px-lang/releases/download/px-latest/pxc-windows-x64.exe",
     "universal-jar": "https://github.com/rahulvloger202-max/px-lang/releases/download/px-latest/pxc.jar"
-  }
+  },
+  "engines": [
+    "native-aot-c11",
+    "native-c11-server",
+    "pxb1-vm",
+    "app",
+    "web",
+    "game",
+    "server",
+    "db"
+  ]
 }
