@@ -1,0 +1,17 @@
+app "Mera Notes" id "com.rk.notes" theme "dark"
+allow storage, internet
+use ui, db
+
+screen "Home"
+  title "Mere Notes"
+  input noteBox "Naya note likho..."
+  button "Save Karo" -> addItem("notes", noteBox)
+  button "Sab Clear Karo" -> clearList("notes")
+  list "notes"
+
+screen "Info"
+  title "App Jankari"
+  card "PX Multiverse v1.3", "Sirf 15 line ke PX code se bana real Mobile App UI."
+  stat "Engine", "PX Native"
+  toggle notifyOn "Notifications On Rakho"
+  button "Status Dekho" -> toast("Notifications: " + (notifyOn ? "ON" : "OFF"))
