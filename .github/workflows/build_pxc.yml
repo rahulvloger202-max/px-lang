@@ -11,6 +11,7 @@ permissions:
 jobs:
   build-pxc:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -21,8 +22,9 @@ jobs:
 
       - name: Build Stage-0 Universal Compiler (pxc.jar)
         run: |
+          set -e
           mkdir -p build/classes build/libs
-          curl -sL https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar -o build/libs/json.jar
+          curl -fsSL https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar -o build/libs/json.jar
           (cd build/classes && jar xf ../libs/json.jar && rm -rf META-INF)
           javac -encoding UTF-8 -cp build/classes -d build/classes $(find stage0 -name '*.java')
           jar cfe build/pxc.jar com.primx.px.PxCli -C build/classes .
@@ -33,6 +35,7 @@ jobs:
 
       - name: Build Stage-1 Pure-.px Native Compilers (Linux, Android ARM64, Windows)
         run: |
+          set -e
           java -jar build/pxc.jar cpp compiler/pxc.px build/stage1_cpp
           CPP_FILE=$(find build/stage1_cpp -name main.cpp | head -n 1)
           echo "Using C++ source: $CPP_FILE"
@@ -49,8 +52,10 @@ jobs:
             gzip -9kc build/pxc-android-arm64 > build/pxc-android-arm64.gz
           fi
 
-          # 3. Windows x64 (.exe)
-          sudo apt-get update -qq && sudo apt-get install -y -qq g++-mingw-w64-x86-64 || true
+          # 3. Windows x64 (.exe) — best-effort without blocking runner
+          if ! command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends g++-mingw-w64-x86-64 || true
+          fi
           if command -v x86_64-w64-mingw32-g++ >/dev/null 2>&1; then
             x86_64-w64-mingw32-g++ -std=c++17 -Os -s -static -pthread "$CPP_FILE" -lws2_32 -o build/pxc-windows-x64.exe || true
           fi
@@ -70,12 +75,14 @@ jobs:
 
           # Stage-2 Self-Compile Check (pxc compiles compiler/pxc.px -> pxb)
           ./build/pxc-linux-x64 pxb compiler/pxc.px build/pxc_stage2.pxb
+          test -s build/pxc_stage2.pxb
           ls -lh build/pxc* build/pxc_stage2.pxb
 
       - name: Publish Release (px-latest)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -e
           TAG="px-latest"
           FILES=""
           for f in build/pxc.jar build/pxc-android-arm64 build/pxc-android-arm64.gz build/pxc-linux-x64 build/pxc-windows-x64.exe; do
