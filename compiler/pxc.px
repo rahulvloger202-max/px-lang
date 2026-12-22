@@ -75,7 +75,7 @@ fn indentOf(raw)
 fn isSkipLine(tr)
   if len(tr) == 0: return true
   if startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "*"): return true
-  if startsWith(tr, "console ") or startsWith(tr, "app ") or startsWith(tr, "web ") or startsWith(tr, "server ") or startsWith(tr, "allow ") or startsWith(tr, "use "): return true
+  if startsWith(tr, "console ") or startsWith(tr, "app ") or startsWith(tr, "web ") or startsWith(tr, "server ") or startsWith(tr, "game ") or startsWith(tr, "allow ") or startsWith(tr, "use "): return true
   return false
 
 fn hexVal(ch)
@@ -1164,19 +1164,293 @@ fn runDecoded(dec)
   if fns.has("main")
     vmCallName(vm, "main", [])
 
+# ==================== MULTIVERSE PHASE 1 (WEB + GAME) ====================
+
+fn mvTrim(s)
+  let n = len(s)
+  let a = 0
+  while a < n and (s[a] == " " or s[a] == "\t" or s[a] == "\r")
+    a += 1
+  let b = n
+  while b > a and (s[b - 1] == " " or s[b - 1] == "\t" or s[b - 1] == "\r")
+    b -= 1
+  return substr(s, a, b)
+
+fn mvFind(s, sub, st)
+  let n = len(s)
+  let m = len(sub)
+  if m == 0: return st
+  let i = st
+  while i + m <= n
+    if substr(s, i, i + m) == sub: return i
+    i += 1
+  return -1
+
+fn mvQuotes(s)
+  let out = []
+  let i = 0
+  let n = len(s)
+  while i < n
+    if s[i] == "\""
+      let j = i + 1
+      let buf = ""
+      while j < n and s[j] != "\""
+        if s[j] == "\\" and j + 1 < n
+          j += 1
+          buf += s[j]
+        else
+          buf += s[j]
+        j += 1
+      out.add(buf)
+      i = j + 1
+    else
+      i += 1
+  return out
+
+fn mvProp(s, key, defVal)
+  let p = mvFind(s, " " + key + " ", 0)
+  if p < 0: return defVal
+  let rest = mvTrim(substr(s, p + len(key) + 2, len(s)))
+  if len(rest) == 0: return defVal
+  if rest[0] == "\""
+    let q = mvQuotes(rest)
+    if len(q) > 0: return q[0]
+    return defVal
+  let sp = mvFind(rest, " ", 0)
+  if sp < 0: return rest
+  return substr(rest, 0, sp)
+
+fn mvEsc(s)
+  let out = ""
+  let i = 0
+  let n = len(s)
+  while i < n
+    let c = s[i]
+    if c == "&": out += "&amp;"
+    elif c == "<": out += "&lt;"
+    elif c == ">": out += "&gt;"
+    elif c == "\"": out += "&quot;"
+    else: out += c
+    i += 1
+  return out
+
+fn detectTarget(src)
+  let lines = str.lines(src)
+  let i = 0
+  while i < len(lines)
+    let tr = mvTrim(lines[i])
+    if len(tr) > 0 and not startsWith(tr, "#") and not startsWith(tr, "//")
+      if startsWith(tr, "web "): return "web"
+      if startsWith(tr, "game "): return "game"
+      return "pxb"
+    i += 1
+  return "pxb"
+
+fn compileWeb(src)
+  let lines = str.lines(src)
+  let title = "PX Web App"
+  let theme = "dark"
+  let body = ""
+  let inps = []
+  let btns = []
+  let cardsOpen = false
+  let i = 0
+  let q = []
+  while i < len(lines)
+    let tr = mvTrim(lines[i])
+    if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "allow ") or startsWith(tr, "use ") or startsWith(tr, "page ")
+      i += 1
+      continue
+    if startsWith(tr, "web ")
+      q = mvQuotes(tr)
+      if len(q) > 0: title = q[0]
+      theme = mvProp(tr, "theme", "dark")
+      i += 1
+      continue
+    if startsWith(tr, "card ")
+      if not cardsOpen
+        body += "<div class='grid'>"
+        cardsOpen = true
+      q = mvQuotes(tr)
+      let ct = len(q) > 0 ? mvEsc(q[0]) : "Card"
+      let cd = len(q) > 1 ? mvEsc(q[1]) : ""
+      body += "<div class='card'><h3>" + ct + "</h3><p>" + cd + "</p></div>"
+      i += 1
+      continue
+    if cardsOpen
+      body += "</div>"
+      cardsOpen = false
+    if startsWith(tr, "hero ")
+      q = mvQuotes(tr)
+      let ht = len(q) > 0 ? mvEsc(q[0]) : title
+      let hs = len(q) > 1 ? mvEsc(q[1]) : ""
+      body += "<section class='hero'><h1>" + ht + "</h1><p>" + hs + "</p></section>"
+    elif startsWith(tr, "title ")
+      q = mvQuotes(tr)
+      if len(q) > 0: body += "<h2>" + mvEsc(q[0]) + "</h2>"
+    elif startsWith(tr, "text ")
+      q = mvQuotes(tr)
+      if len(q) > 0: body += "<p class='txt'>" + mvEsc(q[0]) + "</p>"
+    elif startsWith(tr, "image ")
+      q = mvQuotes(tr)
+      if len(q) > 0: body += "<img class='img' src='" + mvEsc(q[0]) + "' alt='image'/>"
+    elif startsWith(tr, "footer ")
+      q = mvQuotes(tr)
+      if len(q) > 0: body += "<footer>" + mvEsc(q[0]) + "</footer>"
+    elif startsWith(tr, "input ")
+      let rest = mvTrim(substr(tr, 6, len(tr)))
+      let sp = mvFind(rest, " ", 0)
+      let iid = sp > 0 ? substr(rest, 0, sp) : "inp" + toText(len(inps))
+      q = mvQuotes(tr)
+      let ph = len(q) > 0 ? mvEsc(q[0]) : ""
+      inps.add(iid)
+      body += "<input id='px_" + iid + "' class='inp' placeholder='" + ph + "'/>"
+    elif startsWith(tr, "button ")
+      q = mvQuotes(tr)
+      let lbl = len(q) > 0 ? mvEsc(q[0]) : "Button"
+      let ar = mvFind(tr, "->", 0)
+      let act = ar >= 0 ? mvTrim(substr(tr, ar + 2, len(tr))) : "toast('Clicked!')"
+      let bid = len(btns)
+      btns.add(act)
+      body += "<button class='btn' onclick='pxBtn" + toText(bid) + "()'>" + lbl + "</button>"
+    i += 1
+  if cardsOpen: body += "</div>"
+  let bg = theme == "light" ? "#f8fafc" : "#0b1120"
+  let fg = theme == "light" ? "#0f172a" : "#e2e8f0"
+  let cbg = theme == "light" ? "#ffffff" : "#1e293b"
+  let brd = theme == "light" ? "#cbd5e1" : "#334155"
+  let js = "const pxOpen=(u)=>window.open(u,'_blank');\n"
+  js += "function toast(m){const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2600);}\n"
+  js += "function pxVal(id){const e=document.getElementById('px_'+id);return e?e.value:'';}\n"
+  let bi = 0
+  while bi < len(btns)
+    js += "function pxBtn" + toText(bi) + "(){const open=pxOpen;"
+    let ii = 0
+    while ii < len(inps)
+      js += "var " + inps[ii] + "=pxVal('" + inps[ii] + "');"
+      ii += 1
+    js += btns[bi] + ";}\n"
+    bi += 1
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+  h += "<title>" + mvEsc(title) + "</title><style>"
+  h += "*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}"
+  h += "body{margin:0;background:" + bg + ";color:" + fg + ";padding:18px;max-width:760px;margin-inline:auto;line-height:1.5}"
+  h += ".hero{padding:28px 20px;border-radius:18px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;margin-bottom:18px}"
+  h += ".hero h1{margin:0 0 8px;font-size:28px}.hero p{margin:0;opacity:.92}"
+  h += ".inp{width:100%;padding:12px 14px;margin:8px 0;border-radius:12px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:16px}"
+  h += ".btn{display:inline-block;padding:12px 18px;margin:8px 8px 8px 0;border:0;border-radius:12px;background:#3b82f6;color:#fff;font-weight:700;font-size:15px;cursor:pointer}"
+  h += ".btn:active{transform:scale(.97)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}"
+  h += ".card{background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:16px}.card h3{margin:0 0 6px}.card p{margin:0;opacity:.85}"
+  h += ".img{max-width:100%;border-radius:14px;margin:10px 0}footer{margin-top:24px;opacity:.65;font-size:13px;text-align:center}"
+  h += ".toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.25s}"
+  h += ".toast.show{opacity:1}</style></head><body>" + body
+  h += "<div id='px-toast' class='toast'></div><script>" + js + "</script></body></html>"
+  return h
+
+fn compileGame(src)
+  let lines = str.lines(src)
+  let title = "PX Game"
+  let bg = "#0b1020"
+  let pSym = "A"
+  let pCol = "#38bdf8"
+  let pSpd = "6"
+  let eSym = "X"
+  let eCol = "#f43f5e"
+  let eSpd = "4"
+  let eRate = "36"
+  let cSym = "*"
+  let cCol = "#facc15"
+  let cSpd = "3"
+  let cRate = "65"
+  let ctrl = "leftright"
+  let i = 0
+  let q = []
+  while i < len(lines)
+    let tr = mvTrim(lines[i])
+    if startsWith(tr, "game ")
+      q = mvQuotes(tr)
+      if len(q) > 0: title = q[0]
+    elif startsWith(tr, "bg ")
+      q = mvQuotes(tr)
+      if len(q) > 0: bg = q[0]
+    elif startsWith(tr, "player ")
+      q = mvQuotes(tr)
+      if len(q) > 0: pSym = q[0]
+      pCol = mvProp(tr, "color", pCol)
+      pSpd = mvProp(tr, "speed", pSpd)
+    elif startsWith(tr, "enemy ")
+      q = mvQuotes(tr)
+      if len(q) > 0: eSym = q[0]
+      eCol = mvProp(tr, "color", eCol)
+      eSpd = mvProp(tr, "speed", eSpd)
+      eRate = mvProp(tr, "rate", eRate)
+    elif startsWith(tr, "coin ")
+      q = mvQuotes(tr)
+      if len(q) > 0: cSym = q[0]
+      cCol = mvProp(tr, "color", cCol)
+      cSpd = mvProp(tr, "speed", cSpd)
+      cRate = mvProp(tr, "rate", cRate)
+    elif startsWith(tr, "controls ")
+      q = mvQuotes(tr)
+      if len(q) > 0: ctrl = q[0]
+    i += 1
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,user-scalable=no'>"
+  h += "<title>" + mvEsc(title) + "</title><style>"
+  h += "body{margin:0;background:" + bg + ";color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;touch-action:none;user-select:none}"
+  h += ".hud{width:360px;max-width:95vw;display:flex;justify-content:space-between;padding:8px 4px;font-weight:700}"
+  h += "canvas{background:" + bg + ";border:2px solid #334155;border-radius:16px;max-width:95vw;max-height:70vh}"
+  h += ".pad{display:flex;gap:14px;margin-top:12px}.kbtn{width:76px;height:52px;border-radius:14px;border:0;background:#1e293b;color:#fff;font-size:22px;font-weight:700}"
+  h += ".kbtn:active{background:#3b82f6}</style></head><body>"
+  h += "<div class='hud'><span>" + mvEsc(title) + "</span><span id='sc'>Score: 0 | Best: 0</span></div>"
+  h += "<canvas id='cv' width='360' height='520'></canvas>"
+  h += "<div class='pad'><button class='kbtn' id='bl'>&lt;</button><button class='kbtn' id='br'>&gt;</button><button class='kbtn' id='rst'>R</button></div>"
+  h += "<script>const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),scEl=document.getElementById('sc');"
+  h += "let px=180,py=460,sc=0,best=Number(localStorage.getItem('px_best')||0),over=false,fr=0,K={},ens=[],cns=[],pts=[],stars=[];"
+  h += "for(let i=0;i<45;i++)stars.push({x:Math.random()*360,y:Math.random()*520,s:1+Math.random()*2});"
+  h += "function beep(f,d){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+d);}catch(e){}}"
+  h += "function boom(x,y,c){for(let i=0;i<14;i++)pts.push({x,y,vx:(Math.random()-.5)*6,vy:(Math.random()-.5)*6,l:24,c});}"
+  h += "function reset(){px=180;py=460;sc=0;over=false;fr=0;ens=[];cns=[];pts=[];}"
+  h += "function bind(id,k){const e=document.getElementById(id);e.onpointerdown=()=>K[k]=1;e.onpointerup=e.onpointerleave=()=>K[k]=0;}"
+  h += "bind('bl','l');bind('br','r');document.getElementById('rst').onclick=reset;"
+  h += "window.onkeydown=e=>{if(e.key=='ArrowLeft'||e.key=='a')K.l=1;if(e.key=='ArrowRight'||e.key=='d')K.r=1;if(e.key=='ArrowUp'||e.key=='w')K.u=1;if(e.key=='ArrowDown'||e.key=='s')K.d=1;if(e.key==' '&&over)reset();};"
+  h += "window.onkeyup=e=>{if(e.key=='ArrowLeft'||e.key=='a')K.l=0;if(e.key=='ArrowRight'||e.key=='d')K.r=0;if(e.key=='ArrowUp'||e.key=='w')K.u=0;if(e.key=='ArrowDown'||e.key=='s')K.d=0;};"
+  h += "cv.onpointermove=e=>{if(e.buttons||e.pointerType=='touch'){const r=cv.getBoundingClientRect();px=(e.clientX-r.left)*(360/r.width);if('" + ctrl + "'=='4way')py=(e.clientY-r.top)*(520/r.height);}};"
+  h += "cv.onclick=()=>{if(over)reset();};"
+  h += "function loop(){ctx.fillStyle='" + bg + "';ctx.fillRect(0,0,360,520);"
+  h += "ctx.fillStyle='#ffffff44';stars.forEach(s=>{s.y+=s.s;if(s.y>520)s.y=0;ctx.fillRect(s.x,s.y,s.s,s.s);});"
+  h += "if(!over){fr++;if(K.l)px-=" + pSpd + ";if(K.r)px+=" + pSpd + ";if('" + ctrl + "'=='4way'){if(K.u)py-=" + pSpd + ";if(K.d)py+=" + pSpd + ";}"
+  h += "px=Math.max(22,Math.min(338,px));py=Math.max(30,Math.min(490,py));"
+  h += "if(fr%" + eRate + "==0)ens.push({x:20+Math.random()*320,y:-20,v:" + eSpd + "+Math.min(4,sc/120)});"
+  h += "if(fr%" + cRate + "==0)cns.push({x:20+Math.random()*320,y:-20,v:" + cSpd + "});"
+  h += "if(fr%20==0)sc++;"
+  h += "cns=cns.filter(c=>{c.y+=c.v;if(Math.hypot(c.x-px,c.y-py)<28){sc+=10;boom(c.x,c.y,'" + cCol + "');beep(720,.08);return false;}return c.y<550;});"
+  h += "ens=ens.filter(e=>{e.y+=e.v;if(Math.hypot(e.x-px,e.y-py)<26){over=true;boom(px,py,'" + eCol + "');beep(160,.25);if(sc>best){best=sc;localStorage.setItem('px_best',best);}}return e.y<550;});}"
+  h += "ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 26px system-ui';"
+  h += "cns.forEach(c=>{ctx.fillStyle='" + cCol + "';ctx.beginPath();ctx.arc(c.x,c.y,13,0,7);ctx.fill();ctx.fillStyle='#000';ctx.fillText('" + mvEsc(cSym) + "',c.x,c.y+1);});"
+  h += "ens.forEach(e=>{ctx.fillStyle='" + eCol + "';ctx.beginPath();ctx.arc(e.x,e.y,15,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.fillText('" + mvEsc(eSym) + "',e.x,e.y+1);});"
+  h += "ctx.fillStyle='" + pCol + "';ctx.beginPath();ctx.arc(px,py,18,0,7);ctx.fill();ctx.fillStyle='#000';ctx.fillText('" + mvEsc(pSym) + "',px,py+1);"
+  h += "pts=pts.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.l--;ctx.fillStyle=p.c;ctx.fillRect(p.x,p.y,4,4);return p.l>0;});"
+  h += "scEl.textContent='Score: '+sc+' | Best: '+best;"
+  h += "if(over){ctx.fillStyle='#000000aa';ctx.fillRect(0,0,360,520);ctx.fillStyle='#fff';ctx.font='bold 30px system-ui';ctx.fillText('GAME OVER',180,230);ctx.font='18px system-ui';ctx.fillText('Score: '+sc+'  |  Tap to Restart',180,275);}"
+  h += "requestAnimationFrame(loop);}loop();</script></body></html>"
+  return h
+
 # ==================== CLI ENTRY ====================
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v1.0 — PrimX Self-Hosted Native Compiler & VM"
-  print "  pxc run  <file.px>            Compile & run .px natively"
-  print "  pxc pxb  <file.px> [out.pxb]  Compile .px to PXB1 bytecode"
-  print "  pxc runb <file.pxb>           Run compiled .pxb bytecode"
-  print "  pxc version                   Show compiler version"
+  print "pxc v1.1 — PrimX Multiverse Compiler (Native + Web + Game)"
+  print "  pxc run   <file.px>             Compile & run .px natively"
+  print "  pxc build <file.px> [out]       Auto-build Web / Game / PXB"
+  print "  pxc web   <file.px> [out.html]  Build responsive website"
+  print "  pxc game  <file.px> [out.html]  Build 60fps mobile/PC game"
+  print "  pxc pxb   <file.px> [out.pxb]   Compile .px to PXB1 bytecode"
+  print "  pxc runb  <file.pxb>            Run compiled .pxb bytecode"
+  print "  pxc version                     Show compiler version"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v1.0 (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v1.1 Multiverse (native " + sys.os() + "/" + sys.arch() + ")"
   sys.exit(0)
 
 if cmd == "run"
@@ -1195,6 +1469,52 @@ if cmd == "runb"
     sys.exit(1)
   argShift = 2
   runDecoded(decodePxb(file.readBytes(p)))
+  sys.exit(0)
+
+if cmd == "web"
+  let inP = cli.arg(1, "")
+  let outP = cli.arg(2, "index.html")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let html = compileWeb(file.read(inP))
+  file.write(outP, html)
+  print "Built Web " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
+  sys.exit(0)
+
+if cmd == "game"
+  let inP = cli.arg(1, "")
+  let outP = cli.arg(2, "game.html")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let html = compileGame(file.read(inP))
+  file.write(outP, html)
+  print "Built Game " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
+  sys.exit(0)
+
+if cmd == "build"
+  let inP = cli.arg(1, "")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] File not found: " + inP
+    sys.exit(1)
+  let src = file.read(inP)
+  let tgt = detectTarget(src)
+  if tgt == "web"
+    let outP = cli.arg(2, "index.html")
+    let html = compileWeb(src)
+    file.write(outP, html)
+    print "Built Web " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
+  elif tgt == "game"
+    let outP = cli.arg(2, "game.html")
+    let html = compileGame(src)
+    file.write(outP, html)
+    print "Built Game " + inP + " -> " + outP + " (" + toText(len(html)) + " bytes)"
+  else
+    let outP = cli.arg(2, "out.pxb")
+    let bs = serializePxb(compileSource(src))
+    file.writeBytes(outP, bs)
+    print "Compiled " + inP + " -> " + outP + " (" + toText(len(bs)) + " bytes)"
   sys.exit(0)
 
 if cmd == "pxb"
