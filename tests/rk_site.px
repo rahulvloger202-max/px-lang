@@ -1,0 +1,10 @@
+web "RK Studio" theme "dark"
+use ui
+
+hero "RK Studio — PX Multiverse", "10 line likho aur app, website, ya game banao!"
+input naam "Apna naam likho..."
+button "Swagat Karo" -> toast("Namaste " + naam + "! PX Multiverse mein swagat hai")
+button "GitHub Dekho" -> open("https://github.com/rahulvloger202-max/px-lang")
+card "Simple Syntax", "Koi braces ya semicolon nahi, seedha Hinglish aur English."
+card "All Devices", "Android, Windows aur Linux par bina rukawat chale."
+footer "Powered by PX Multiverse Compiler v1.1"
