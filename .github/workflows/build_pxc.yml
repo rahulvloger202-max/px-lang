@@ -132,6 +132,22 @@ jobs:
           bash tools/build_apk.sh /tmp/studio_apk_proj dist/px-studio-v24.apk
           ls -lh dist/px-notes-demo.apk dist/px-studio-v24.apk
 
+      - name: Build PX Compiler Studio IDE APK (Self-Hosting + Vector Icons)
+        run: |
+          set -e
+          PXC=$(find . -maxdepth 3 -type f -name 'pxc-linux-x64' | head -n 1)
+          ARM_PXC=$(find . -maxdepth 3 -type f -name 'pxc-android-arm64' | head -n 1)
+          chmod +x "$PXC" tools/build_apk.sh
+          "$PXC" apk studio/px_studio.px /tmp/studio_ide_proj
+          mkdir -p /tmp/studio_ide_proj/assets/workspace/compiler /tmp/studio_ide_proj/assets/workspace/studio
+          cp compiler/pxc.px /tmp/studio_ide_proj/assets/workspace/compiler/pxc.px
+          cp studio/px_studio.px /tmp/studio_ide_proj/assets/workspace/studio/px_studio.px
+          cp studio/hello.px /tmp/studio_ide_proj/assets/workspace/hello.px
+          cp studio/demo_app.px /tmp/studio_ide_proj/assets/workspace/demo_app.px
+          printf "compiler/pxc.px\nstudio/px_studio.px\nhello.px\ndemo_app.px\n" > /tmp/studio_ide_proj/assets/workspace.manifest
+          bash tools/build_apk.sh /tmp/studio_ide_proj dist/px-studio-ide.apk "$ARM_PXC"
+          ls -lh dist/px-studio-ide.apk
+
       - name: Publish Release (px-latest)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,7 +155,7 @@ jobs:
           set -e
           TAG="px-latest"
           FILES=""
-          for f in build/pxc.jar build/pxc-android-arm64 build/pxc-android-arm64.gz build/pxc-linux-x64 dist/px-notes-demo.apk dist/px-studio-v24.apk; do
+          for f in build/pxc.jar build/pxc-android-arm64 build/pxc-android-arm64.gz build/pxc-linux-x64 dist/px-notes-demo.apk dist/px-studio-v24.apk dist/px-studio-ide.apk; do
             [ -f "$f" ] && FILES="$FILES $f"
           done
           if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
