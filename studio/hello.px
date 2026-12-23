@@ -1,0 +1,9 @@
+console "PX Studio Console Test"
+let naam = "Rahul"
+print "Namaste " + naam + "! PX Compiler APK ke andar natively chal raha hai."
+let sum = 0
+let i = 1
+while i <= 100
+  sum += i
+  i += 1
+print "1 se 100 ka jod = " + toText(sum)
