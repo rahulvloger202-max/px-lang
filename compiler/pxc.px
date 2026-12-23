@@ -1638,13 +1638,26 @@ fn compileServer(src)
   c += "  Srv(('0.0.0.0', PORT), H).serve_forever()\n"
   return c
 
-# ==================== MULTIVERSE PHASE 3 (MOBILE APP + PERMISSIONS) ====================
+# ==================== MULTIVERSE PHASE 3 (MOBILE APP + MEDIA + CANVAS + BRIDGE v2.4) ====================
+
+fn mvBaseName(fp)
+  let sl = -1
+  let i = 0
+  while i < len(fp)
+    if fp[i] == "/" or fp[i] == "\\": sl = i
+    i += 1
+  if sl >= 0: return substr(fp, sl + 1, len(fp))
+  return fp
+
+fn mvIsRemote(u)
+  return startsWith(u, "http://") or startsWith(u, "https://") or startsWith(u, "data:")
 
 fn compileManifest(src)
   let lines = str.lines(src)
   let title = "PX Mobile App"
   let pkgId = "com.rk.pxapp"
   let perms = ""
+  let hasIcon = false
   let i = 0
   let q = []
   let tr = ""
@@ -1654,9 +1667,13 @@ fn compileManifest(src)
       q = mvQuotes(tr)
       if len(q) > 0: title = q[0]
       pkgId = mvProp(tr, "id", pkgId)
+      if mvProp(tr, "icon", "") != "": hasIcon = true
+    elif startsWith(tr, "icon ")
+      hasIcon = true
     elif startsWith(tr, "allow ")
       perms = perms + " " + substr(tr, 6, len(tr))
     i += 1
+  let iconAttr = hasIcon ? " android:icon=\"@mipmap/ic_launcher\"" : ""
   let m = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
   m += "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"" + mvEsc(pkgId) + "\" android:versionCode=\"1\" android:versionName=\"1.0\">\n"
   m += "  <uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"34\" />\n"
@@ -1667,7 +1684,8 @@ fn compileManifest(src)
   if mvFind(perms, "camera", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.CAMERA\" />\n"
   if mvFind(perms, "mic", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n"
   if mvFind(perms, "location", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
-  m += "  <application android:label=\"" + mvEsc(title) + "\" android:usesCleartextTraffic=\"true\" android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
+  if mvFind(perms, "vibrate", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.VIBRATE\" />\n"
+  m += "  <application android:label=\"" + mvEsc(title) + "\"" + iconAttr + " android:usesCleartextTraffic=\"true\" android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
   m += "    <activity android:name=\".MainActivity\" android:exported=\"true\">\n"
   m += "      <intent-filter>\n"
   m += "        <action android:name=\"android.intent.action.MAIN\" />\n"
@@ -1679,6 +1697,8 @@ fn compileManifest(src)
   return m
 
 fn compileApp(src)
+  let LB = "{"
+  let RB = "}"
   let lines = str.lines(src)
   let title = "PX Mobile App"
   let pkgId = "com.rk.pxapp"
@@ -1692,6 +1712,7 @@ fn compileApp(src)
   let togs = []
   let btns = []
   let listKeys = []
+  let canvases = []
   let i = 0
   let q = []
   let tr = ""
@@ -1707,9 +1728,12 @@ fn compileApp(src)
   let cd = ""
   let lk = ""
   let sn = ""
+  let msrc = ""
+  let mcap = ""
+  let ch = ""
   while i < len(lines)
     tr = mvTrim(lines[i])
-    if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "use ")
+    if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "use ") or startsWith(tr, "icon ")
       i += 1
       continue
     if startsWith(tr, "app ")
@@ -1751,6 +1775,42 @@ fn compileApp(src)
       ct = len(q) > 0 ? mvEsc(q[0]) : "Stat"
       cd = len(q) > 1 ? mvEsc(q[1]) : "0"
       curHtml += "<div class='stat'><span>" + ct + "</span><strong>" + cd + "</strong></div>"
+    elif startsWith(tr, "image ")
+      q = mvQuotes(tr)
+      msrc = len(q) > 0 ? q[0] : ""
+      if msrc != "" and not mvIsRemote(msrc): msrc = mvBaseName(msrc)
+      mcap = len(q) > 1 ? mvEsc(q[1]) : ""
+      curHtml += "<figure class='media'><img src='" + mvEsc(msrc) + "' alt='image'/>"
+      if mcap != "": curHtml += "<figcaption>" + mcap + "</figcaption>"
+      curHtml += "</figure>"
+    elif startsWith(tr, "video ")
+      q = mvQuotes(tr)
+      msrc = len(q) > 0 ? q[0] : ""
+      if msrc != "" and not mvIsRemote(msrc): msrc = mvBaseName(msrc)
+      mcap = len(q) > 1 ? mvEsc(q[1]) : ""
+      curHtml += "<div class='media'><video src='" + mvEsc(msrc) + "' controls playsinline preload='metadata'></video>"
+      if mcap != "": curHtml += "<div class='mcap'>" + mcap + "</div>"
+      curHtml += "</div>"
+    elif startsWith(tr, "audio ")
+      q = mvQuotes(tr)
+      msrc = len(q) > 0 ? q[0] : ""
+      if msrc != "" and not mvIsRemote(msrc): msrc = mvBaseName(msrc)
+      mcap = len(q) > 1 ? mvEsc(q[1]) : "Audio Track"
+      curHtml += "<div class='card'><h3>" + mcap + "</h3><audio class='aud' src='" + mvEsc(msrc) + "' controls></audio></div>"
+    elif startsWith(tr, "canvas ")
+      rest = mvTrim(substr(tr, 7, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : (len(rest) > 0 ? rest : "cv" + toText(len(canvases)))
+      ch = mvProp(tr, "h", "240")
+      canvases.add(iid)
+      curHtml += "<div class='cvwrap'><canvas id='pxc_" + iid + "' class='cv' width='460' height='" + mvEsc(ch) + "'></canvas>"
+      curHtml += "<div class='cvbar'>"
+      curHtml += "<button class='csw' style='background:#38bdf8' onclick='pxCvClr(\"" + iid + "\",\"#38bdf8\")'></button>"
+      curHtml += "<button class='csw' style='background:#f43f5e' onclick='pxCvClr(\"" + iid + "\",\"#f43f5e\")'></button>"
+      curHtml += "<button class='csw' style='background:#facc15' onclick='pxCvClr(\"" + iid + "\",\"#facc15\")'></button>"
+      curHtml += "<button class='csw' style='background:#22c55e' onclick='pxCvClr(\"" + iid + "\",\"#22c55e\")'></button>"
+      curHtml += "<button class='csw' style='background:#ffffff' onclick='pxCvClr(\"" + iid + "\",\"#ffffff\")'></button>"
+      curHtml += "<button class='cvbtn' onclick='pxCanvas(\"" + iid + "\").clear()'>Clear</button></div></div>"
     elif startsWith(tr, "input ")
       rest = mvTrim(substr(tr, 6, len(tr)))
       sp = mvFind(rest, " ", 0)
@@ -1813,24 +1873,48 @@ fn compileApp(src)
     if ti > 0: tgJs += ","
     tgJs += "'" + mvEsc(togs[ti]) + "'"
     ti += 1
-  let js = "const APP_ID='" + mvEsc(pkgId) + "';const LKEYS=[" + lkJs + "];const TKEYS=[" + tgJs + "];\n"
+  let cvJs = ""
+  let ci = 0
+  while ci < len(canvases)
+    if ci > 0: cvJs += ","
+    cvJs += "'" + mvEsc(canvases[ci]) + "'"
+    ci += 1
+  let js = "const APP_ID='" + mvEsc(pkgId) + "';const LKEYS=[" + lkJs + "];const TKEYS=[" + tgJs + "];const CKEYS=[" + cvJs + "];\n"
   js += "const pxOpen=(u)=>window.open(u,'_blank');\n"
-  js += "function toast(m)" + "{" + "const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2400);}\n"
-  js += "function pxVal(id)" + "{" + "const e=document.getElementById('px_'+id);return e?e.value:'';}\n"
-  js += "function pxChk(id)" + "{" + "const e=document.getElementById('px_'+id);return e?e.checked:false;}\n"
-  js += "function pxLoad(k)" + "{" + "try" + "{" + "return JSON.parse(localStorage.getItem(APP_ID+'_'+k)||'[]');}catch(e)" + "{" + "return [];}}\n"
-  js += "function pxSave(k,a)" + "{" + "localStorage.setItem(APP_ID+'_'+k,JSON.stringify(a));}\n"
-  js += "function pxSaveTog(id)" + "{" + "localStorage.setItem(APP_ID+'_t_'+id,pxChk(id)?'1':'0');}\n"
-  js += "function nav(name)" + "{" + "document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('active',s.dataset.scr===name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));}\n"
-  js += "function addItem(k,v)" + "{" + "v=String(v||'').trim();if(!v)" + "{" + "toast('Pehle kuch likho!');return;}const a=pxLoad(k);a.unshift(v);pxSave(k,a);renderLists();document.querySelectorAll('.inp').forEach(e=>e.value='');toast('Save ho gaya!');}\n"
-  js += "function delItem(k,idx)" + "{" + "const a=pxLoad(k);a.splice(idx,1);pxSave(k,a);renderLists();toast('Delete ho gaya');}\n"
-  js += "function clearList(k)" + "{" + "pxSave(k,[]);renderLists();toast('List clear ho gayi');}\n"
-  js += "function renderLists()" + "{" + "LKEYS.forEach(k=>" + "{" + "const box=document.getElementById('pxl_'+k);const cnt=document.getElementById('pxc_'+k);if(!box)return;const a=pxLoad(k);if(cnt)cnt.textContent=a.length;box.innerHTML=a.length?a.map((it,ix)=>'<div class=\"lrow\"><span>'+it.replace(/</g,'&lt;')+'</span><button class=\"xbtn\" onclick=\"delItem(\\''+k+'\\','+ix+')\">X</button></div>').join(''):'<div class=\"empty\">Abhi kuch nahi hai...</div>';});}\n"
-  js += "TKEYS.forEach(id=>" + "{" + "const e=document.getElementById('px_'+id);if(e)e.checked=localStorage.getItem(APP_ID+'_t_'+id)==='1';});renderLists();\n"
+  js += "function toast(m)" + LB + "const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2400);" + RB + "\n"
+  js += "const device=" + LB
+  js += "vibrate(ms)" + LB + "ms=ms||80;if(window.PXAndroid)PXAndroid.vibrate(ms);else if(navigator.vibrate)navigator.vibrate(ms);toast('Vibrate '+ms+'ms');" + RB + ","
+  js += "toast(m)" + LB + "if(window.PXAndroid)PXAndroid.toast(String(m));else toast(String(m));" + RB + ","
+  js += "share(t)" + LB + "if(window.PXAndroid)PXAndroid.share(String(t));else if(navigator.share)navigator.share(" + LB + "text:String(t)" + RB + ");else toast('Share: '+t);" + RB + ","
+  js += "battery()" + LB + "return window.PXAndroid?PXAndroid.battery():100;" + RB + ","
+  js += "info()" + LB + "return window.PXAndroid?PXAndroid.deviceInfo():(navigator.platform||'Web Browser');" + RB
+  js += RB + ";\n"
+  js += "function pxVal(id)" + LB + "const e=document.getElementById('px_'+id);return e?e.value:'';" + RB + "\n"
+  js += "function pxChk(id)" + LB + "const e=document.getElementById('px_'+id);return e?e.checked:false;" + RB + "\n"
+  js += "function pxLoad(k)" + LB + "try" + LB + "return JSON.parse(localStorage.getItem(APP_ID+'_'+k)||'[]');" + RB + "catch(e)" + LB + "return [];" + RB + RB + "\n"
+  js += "function pxSave(k,a)" + LB + "try" + LB + "localStorage.setItem(APP_ID+'_'+k,JSON.stringify(a));" + RB + "catch(e)" + LB + RB + RB + "\n"
+  js += "function pxSaveTog(id)" + LB + "try" + LB + "localStorage.setItem(APP_ID+'_t_'+id,pxChk(id)?'1':'0');" + RB + "catch(e)" + LB + RB + RB + "\n"
+  js += "function nav(name)" + LB + "document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('active',s.dataset.scr===name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));" + RB + "\n"
+  js += "function addItem(k,v)" + LB + "v=String(v||'').trim();if(!v)" + LB + "toast('Pehle kuch likho!');return;" + RB + "const a=pxLoad(k);a.unshift(v);pxSave(k,a);renderLists();document.querySelectorAll('.inp').forEach(e=>e.value='');toast('Save ho gaya!');" + RB + "\n"
+  js += "function delItem(k,idx)" + LB + "const a=pxLoad(k);a.splice(idx,1);pxSave(k,a);renderLists();toast('Delete ho gaya');" + RB + "\n"
+  js += "function clearList(k)" + LB + "pxSave(k,[]);renderLists();toast('List clear ho gayi');" + RB + "\n"
+  js += "function renderLists()" + LB + "LKEYS.forEach(k=>" + LB + "const box=document.getElementById('pxl_'+k);const cnt=document.getElementById('pxc_'+k);if(!box)return;const a=pxLoad(k);if(cnt)cnt.textContent=a.length;box.innerHTML=a.length?a.map((it,ix)=>'<div class=\"lrow\"><span>'+it.replace(/</g,'&lt;')+'</span><button class=\"xbtn\" onclick=\"delItem(\\''+k+'\\','+ix+')\">X</button></div>').join(''):'<div class=\"empty\">Abhi kuch nahi hai...</div>';" + RB + ");" + RB + "\n"
+  js += "const PX_CV=" + LB + RB + ";\n"
+  js += "function pxCvClr(id,c)" + LB + "if(PX_CV[id])PX_CV[id].color=c;" + RB + "\n"
+  js += "function pxCanvas(id)" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return null;const ctx=el.getContext('2d');return " + LB
+  js += "el,ctx,"
+  js += "clear()" + LB + "ctx.fillStyle='#0b1222';ctx.fillRect(0,0,el.width,el.height);" + RB + ","
+  js += "rect(x,y,w,h,c)" + LB + "ctx.fillStyle=c||'#38bdf8';ctx.fillRect(x,y,w,h);" + RB + ","
+  js += "circle(x,y,r,c)" + LB + "ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c||'#f43f5e';ctx.fill();" + RB + ","
+  js += "line(x1,y1,x2,y2,c,w)" + LB + "ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c||'#facc15';ctx.lineWidth=w||3;ctx.stroke();" + RB + ","
+  js += "text(t,x,y,c)" + LB + "ctx.fillStyle=c||'#ffffff';ctx.font='bold 20px system-ui';ctx.fillText(t,x,y);" + RB
+  js += RB + ";" + RB + "\n"
+  js += "CKEYS.forEach(id=>" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return;const ctx=el.getContext('2d');ctx.fillStyle='#0b1222';ctx.fillRect(0,0,el.width,el.height);const st=" + LB + "down:false,color:'#38bdf8'" + RB + ";PX_CV[id]=st;const pos=e=>" + LB + "const r=el.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return " + LB + "x:(t.clientX-r.left)*(el.width/r.width),y:(t.clientY-r.top)*(el.height/r.height)" + RB + ";" + RB + ";const start=e=>" + LB + "e.preventDefault();st.down=true;const p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);" + RB + ";const move=e=>" + LB + "if(!st.down)return;e.preventDefault();const p=pos(e);ctx.lineTo(p.x,p.y);ctx.strokeStyle=st.color;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke();" + RB + ";const end=()=>" + LB + "st.down=false;" + RB + ";el.addEventListener('mousedown',start);el.addEventListener('mousemove',move);window.addEventListener('mouseup',end);el.addEventListener('touchstart',start," + LB + "passive:false" + RB + ");el.addEventListener('touchmove',move," + LB + "passive:false" + RB + ");el.addEventListener('touchend',end);" + RB + ");\n"
+  js += "TKEYS.forEach(id=>" + LB + "const e=document.getElementById('px_'+id);try" + LB + "if(e)e.checked=localStorage.getItem(APP_ID+'_t_'+id)==='1';" + RB + "catch(err)" + LB + RB + RB + ");renderLists();\n"
   let bi = 0
   let ii = 0
   while bi < len(btns)
-    js += "function pxBtn" + toText(bi) + "()" + "{" + "const open=pxOpen;"
+    js += "function pxBtn" + toText(bi) + "()" + LB + "const open=pxOpen;"
     ii = 0
     while ii < len(inps)
       js += "var " + inps[ii] + "=pxVal('" + inps[ii] + "');"
@@ -1839,31 +1923,40 @@ fn compileApp(src)
     while ii < len(togs)
       js += "var " + togs[ii] + "=pxChk('" + togs[ii] + "');"
       ii += 1
-    js += btns[bi] + ";}\n"
+    js += btns[bi] + ";" + RB + "\n"
     bi += 1
   let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,user-scalable=no'>"
   h += "<meta name='theme-color' content='#2563eb'><title>" + mvEsc(title) + "</title><style>"
-  h += "*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}"
-  h += "body{margin:0;background:" + bg + ";color:" + fg + ";padding-bottom:76px;max-width:520px;margin-inline:auto;min-height:100vh}"
-  h += ".appbar{position:sticky;top:0;z-index:10;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;padding:16px 18px;box-shadow:0 4px 16px #0004}"
-  h += ".appbar h1{margin:0;font-size:20px}.appbar small{opacity:.82;font-size:12px}"
-  h += ".pbar{font-size:11px;padding:6px 18px;background:" + cbg + ";border-bottom:1px solid " + brd + ";opacity:.8}"
-  h += ".scr{display:none;padding:16px}.scr.active{display:block}"
-  h += ".stitle{margin:4px 0 12px;font-size:20px}.stxt{opacity:.85;line-height:1.5}"
-  h += ".inp{width:100%;padding:13px 14px;margin:8px 0;border-radius:14px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:16px}"
-  h += ".btn{width:100%;padding:13px 16px;margin:6px 0;border:0;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer}"
-  h += ".btn:active{transform:scale(.98);opacity:.9}"
-  h += ".card{background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:15px;margin:10px 0}.card h3{margin:0 0 6px;font-size:16px}.card p{margin:0;opacity:.82;font-size:14px}"
-  h += ".stat{display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:13px 15px;margin:8px 0}.stat strong{color:#38bdf8;font-size:18px}"
-  h += ".tog{display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:14px 15px;margin:10px 0}.tog input{width:22px;height:22px;accent-color:#2563eb}"
-  h += ".lwrap{margin-top:14px;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:12px}"
-  h += ".lhead{display:flex;justify-content:space-between;font-size:13px;font-weight:700;text-transform:uppercase;opacity:.75;margin-bottom:8px}"
-  h += ".lrow{display:flex;justify-content:space-between;align-items:center;padding:10px 8px;border-top:1px solid " + brd + ";gap:8px;word-break:break-word}"
-  h += ".xbtn{border:0;background:#ef4444;color:#fff;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer}.empty{opacity:.55;font-size:14px;padding:8px 4px}"
-  h += ".bnav{position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:520px;display:flex;background:" + cbg + ";border-top:1px solid " + brd + ";padding:6px}"
-  h += ".tab{flex:1;padding:11px 6px;border:0;background:transparent;color:" + fg + ";opacity:.65;font-weight:700;border-radius:12px;cursor:pointer}.tab.active{opacity:1;background:#2563eb22;color:#3b82f6}"
-  h += ".toast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:20}"
-  h += ".toast.show{opacity:1}</style></head><body>"
+  h += "*" + LB + "box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent" + RB
+  h += "body" + LB + "margin:0;background:" + bg + ";color:" + fg + ";padding-bottom:76px;max-width:520px;margin-inline:auto;min-height:100vh" + RB
+  h += ".appbar" + LB + "position:sticky;top:0;z-index:10;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;padding:16px 18px;box-shadow:0 4px 16px #0004" + RB
+  h += ".appbar h1" + LB + "margin:0;font-size:20px" + RB + ".appbar small" + LB + "opacity:.82;font-size:12px" + RB
+  h += ".pbar" + LB + "font-size:11px;padding:6px 18px;background:" + cbg + ";border-bottom:1px solid " + brd + ";opacity:.8" + RB
+  h += ".scr" + LB + "display:none;padding:16px" + RB + ".scr.active" + LB + "display:block" + RB
+  h += ".stitle" + LB + "margin:4px 0 12px;font-size:20px" + RB + ".stxt" + LB + "opacity:.85;line-height:1.5" + RB
+  h += ".inp" + LB + "width:100%;padding:13px 14px;margin:8px 0;border-radius:14px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:16px" + RB
+  h += ".btn" + LB + "width:100%;padding:13px 16px;margin:6px 0;border:0;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer" + RB
+  h += ".btn:active" + LB + "transform:scale(.98);opacity:.9" + RB
+  h += ".card" + LB + "background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:15px;margin:10px 0" + RB + ".card h3" + LB + "margin:0 0 6px;font-size:16px" + RB + ".card p" + LB + "margin:0;opacity:.82;font-size:14px" + RB
+  h += ".stat" + LB + "display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:13px 15px;margin:8px 0" + RB + ".stat strong" + LB + "color:#38bdf8;font-size:18px" + RB
+  h += ".tog" + LB + "display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:14px 15px;margin:10px 0" + RB + ".tog input" + LB + "width:22px;height:22px;accent-color:#2563eb" + RB
+  h += ".media" + LB + "margin:10px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;overflow:hidden" + RB
+  h += ".media img,.media video" + LB + "display:block;width:100%;height:auto;max-height:280px;object-fit:cover" + RB
+  h += ".media figcaption,.mcap" + LB + "padding:9px 12px;font-size:13px;opacity:.82" + RB
+  h += ".aud" + LB + "width:100%;margin-top:8px" + RB
+  h += ".cvwrap" + LB + "margin:10px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:10px" + RB
+  h += ".cv" + LB + "width:100%;display:block;border-radius:12px;touch-action:none;border:1px solid " + brd + RB
+  h += ".cvbar" + LB + "display:flex;gap:8px;align-items:center;margin-top:10px" + RB
+  h += ".csw" + LB + "width:28px;height:28px;border-radius:99px;border:2px solid #fff5;cursor:pointer" + RB
+  h += ".cvbtn" + LB + "margin-left:auto;border:0;background:#334155;color:#fff;padding:7px 14px;border-radius:10px;font-weight:700;cursor:pointer" + RB
+  h += ".lwrap" + LB + "margin-top:14px;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:12px" + RB
+  h += ".lhead" + LB + "display:flex;justify-content:space-between;font-size:13px;font-weight:700;text-transform:uppercase;opacity:.75;margin-bottom:8px" + RB
+  h += ".lrow" + LB + "display:flex;justify-content:space-between;align-items:center;padding:10px 8px;border-top:1px solid " + brd + ";gap:8px;word-break:break-word" + RB
+  h += ".xbtn" + LB + "border:0;background:#ef4444;color:#fff;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer" + RB + ".empty" + LB + "opacity:.55;font-size:14px;padding:8px 4px" + RB
+  h += ".bnav" + LB + "position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:520px;display:flex;background:" + cbg + ";border-top:1px solid " + brd + ";padding:6px" + RB
+  h += ".tab" + LB + "flex:1;padding:11px 6px;border:0;background:transparent;color:" + fg + ";opacity:.65;font-weight:700;border-radius:12px;cursor:pointer" + RB + ".tab.active" + LB + "opacity:1;background:#2563eb22;color:#3b82f6" + RB
+  h += ".toast" + LB + "position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:20" + RB
+  h += ".toast.show" + LB + "opacity:1" + RB + "</style></head><body>"
   h += "<header class='appbar'><h1>" + mvEsc(title) + "</h1><small>" + mvEsc(pkgId) + "</small></header>" + pBadge
   h += scrBlocks + "<nav class='bnav'>" + navBtns + "</nav><div id='px-toast' class='toast'></div><script>" + js + "</script></body></html>"
   return h
@@ -2624,7 +2717,52 @@ fn compileNativeServer(src)
   c += RB + "\n"
   return c
 
-# ==================== MULTIVERSE V2.3 (REAL ANDROID APK BUILDER) ====================
+# ==================== MULTIVERSE V2.4 (ANDROID APK BUILDER + NATIVE BRIDGE + ASSETS) ====================
+
+fn mvCopyAsset(inFile, assetRef, destPath)
+  if assetRef == "" or mvIsRemote(assetRef): return false
+  let srcPath = assetRef
+  if not file.exists(srcPath)
+    let sl = -1
+    let i = 0
+    while i < len(inFile)
+      if inFile[i] == "/" or inFile[i] == "\\": sl = i
+      i += 1
+    if sl >= 0
+      let dir = substr(inFile, 0, sl + 1)
+      if file.exists(dir + assetRef): srcPath = dir + assetRef
+  if file.exists(srcPath)
+    file.writeBytes(destPath, file.readBytes(srcPath))
+    return true
+  return false
+
+fn copyApkAssets(inFile, src, outDir)
+  let lines = str.lines(src)
+  let i = 0
+  let tr = ""
+  let q = []
+  let ref = ""
+  let ic = ""
+  while i < len(lines)
+    tr = mvTrim(lines[i])
+    if startsWith(tr, "icon ")
+      q = mvQuotes(tr)
+      if len(q) > 0: ic = q[0]
+    elif startsWith(tr, "app ")
+      let ip = mvProp(tr, "icon", "")
+      if ip != "": ic = ip
+    elif startsWith(tr, "image ") or startsWith(tr, "video ") or startsWith(tr, "audio ")
+      q = mvQuotes(tr)
+      if len(q) > 0
+        ref = q[0]
+        if not mvIsRemote(ref)
+          mvCopyAsset(inFile, ref, outDir + "/assets/" + mvBaseName(ref))
+    i += 1
+  if ic != ""
+    if sys.os() == "windows": sys.run("mkdir \"" + outDir + "\\res\\mipmap-hdpi\"")
+    else: sys.run("mkdir -p \"" + outDir + "/res/mipmap-hdpi\"")
+    mvCopyAsset(inFile, ic, outDir + "/res/mipmap-hdpi/ic_launcher.png")
+  return 0
 
 fn compileApkActivity(src)
   let LB = "{"
@@ -2640,15 +2778,44 @@ fn compileApkActivity(src)
     i += 1
   let j = "package " + pkgId + ";\n"
   j += "import android.app.Activity;\n"
+  j += "import android.content.Context;\n"
+  j += "import android.content.Intent;\n"
   j += "import android.graphics.Color;\n"
+  j += "import android.os.BatteryManager;\n"
+  j += "import android.os.Build;\n"
   j += "import android.os.Bundle;\n"
+  j += "import android.os.Vibrator;\n"
+  j += "import android.webkit.JavascriptInterface;\n"
   j += "import android.webkit.WebChromeClient;\n"
   j += "import android.webkit.WebSettings;\n"
   j += "import android.webkit.WebView;\n"
   j += "import android.webkit.WebViewClient;\n"
+  j += "import android.widget.Toast;\n"
   j += "import java.io.InputStream;\n\n"
   j += "public class MainActivity extends Activity " + LB + "\n"
   j += "  private WebView wv;\n"
+  j += "  public class PXBridge " + LB + "\n"
+  j += "    @JavascriptInterface\n"
+  j += "    public void toast(final String msg) " + LB + "\n"
+  j += "      runOnUiThread(new Runnable() " + LB + " public void run() " + LB + " Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show(); " + RB + " " + RB + ");\n"
+  j += "    " + RB + "\n"
+  j += "    @JavascriptInterface\n"
+  j += "    public void vibrate(int ms) " + LB + "\n"
+  j += "      try " + LB + " Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE); if (v != null && v.hasVibrator()) v.vibrate((long) ms); " + RB + " catch (Exception ignored) " + LB + RB + "\n"
+  j += "    " + RB + "\n"
+  j += "    @JavascriptInterface\n"
+  j += "    public void share(final String text) " + LB + "\n"
+  j += "      runOnUiThread(new Runnable() " + LB + " public void run() " + LB + " Intent it = new Intent(Intent.ACTION_SEND); it.setType(\"text/plain\"); it.putExtra(Intent.EXTRA_TEXT, text); startActivity(Intent.createChooser(it, \"Share\")); " + RB + " " + RB + ");\n"
+  j += "    " + RB + "\n"
+  j += "    @JavascriptInterface\n"
+  j += "    public int battery() " + LB + "\n"
+  j += "      try " + LB + " BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE); if (bm != null) return bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); " + RB + " catch (Exception ignored) " + LB + RB + " return -1;\n"
+  j += "    " + RB + "\n"
+  j += "    @JavascriptInterface\n"
+  j += "    public String deviceInfo() " + LB + "\n"
+  j += "      return Build.MANUFACTURER + \" \" + Build.MODEL + \" (Android \" + Build.VERSION.RELEASE + \")\";\n"
+  j += "    " + RB + "\n"
+  j += "  " + RB + "\n"
   j += "  @Override\n"
   j += "  protected void onCreate(Bundle b) " + LB + "\n"
   j += "    super.onCreate(b);\n"
@@ -2659,8 +2826,10 @@ fn compileApkActivity(src)
   j += "    s.setDomStorageEnabled(true);\n"
   j += "    s.setDatabaseEnabled(true);\n"
   j += "    s.setAllowFileAccess(true);\n"
+  j += "    s.setMediaPlaybackRequiresUserGesture(false);\n"
   j += "    wv.setWebViewClient(new WebViewClient());\n"
   j += "    wv.setWebChromeClient(new WebChromeClient());\n"
+  j += "    wv.addJavascriptInterface(new PXBridge(), \"PXAndroid\");\n"
   j += "    try " + LB + "\n"
   j += "      InputStream is = getAssets().open(\"index.html\");\n"
   j += "      byte[] buf = new byte[is.available()];\n"
@@ -2672,7 +2841,7 @@ fn compileApkActivity(src)
   j += "      " + RB + "\n"
   j += "      is.close();\n"
   j += "      String html = new String(buf, 0, off, \"UTF-8\");\n"
-  j += "      wv.loadDataWithBaseURL(\"https://px.local/\", html, \"text/html\", \"utf-8\", null);\n"
+  j += "      wv.loadDataWithBaseURL(\"file:///android_asset/\", html, \"text/html\", \"utf-8\", null);\n"
   j += "    " + RB + " catch (Exception e) " + LB + "\n"
   j += "      wv.loadUrl(\"file:///android_asset/index.html\");\n"
   j += "    " + RB + "\n"
@@ -2690,7 +2859,7 @@ fn compileApkActivity(src)
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v2.3 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
+  print "pxc v2.4 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
   print "  pxc native   <file.px> [out]      Compile .px to C++ speed Native Machine Code (-O3)"
   print "  pxc new      <type> [file.px]     Create app / web / game / server / console"
   print "  pxc build    <file.px> [out]      Auto-build App / Web / Game / Server / PXB"
@@ -2712,12 +2881,12 @@ if cmd == "" or cmd == "help" or cmd == "-h"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v2.3 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v2.4 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
   sys.exit(0)
 
 if cmd == "doctor"
   print "=== PX Multiverse Doctor ==="
-  print "Version : pxc v2.3 Multiverse Native"
+  print "Version : pxc v2.4 Multiverse Native"
   print "Platform: " + sys.os() + "/" + sys.arch()
   print "Engines : Native AOT (-O3 C11), PXB1 VM, App, Web, Game, Server, DB"
   print "Tools   : native, apk, nserver, new, build, run, serve, install, pkgs"
@@ -2799,6 +2968,7 @@ if cmd == "apk"
   file.write(outDir + "/AndroidManifest.xml", compileManifest(src))
   file.write(outDir + "/assets/index.html", compileApp(src))
   file.write(outDir + "/src/MainActivity.java", compileApkActivity(src))
+  copyApkAssets(inP, src, outDir)
   print "Built APK Project " + inP + " -> " + outDir + " (Manifest + MainActivity.java + Assets)"
   sys.exit(0)
 
