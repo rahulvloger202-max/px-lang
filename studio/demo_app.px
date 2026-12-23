@@ -1,0 +1,8 @@
+app "Mera First App" id "com.rk.demo" theme "dark" accent "#2563eb"
+screen "Home"
+  badge "PX STUDIO"
+  title "Hello Rahul!"
+  text "Is file ko Editor mein badal kar Run dabao — turant preview update hoga."
+  input msg "Kuch likho..."
+  button "Toast Dikhao" -> toast(msg || "PX v2.7 Live!")
+  canvas pad h 200
