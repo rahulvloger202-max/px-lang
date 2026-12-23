@@ -1,6 +1,6 @@
 {
   "name": "PX Multiverse Toolchain",
-  "version": "2.4.0",
+  "version": "2.7.0",
   "tag": "px-latest",
   "repo": "rahulvloger202-max/px-lang",
   "targets": [
