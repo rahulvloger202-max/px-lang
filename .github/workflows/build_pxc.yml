@@ -74,7 +74,7 @@ jobs:
           test -s build/pxc_stage2.pxb
           ls -lh build/pxc* build/pxc_stage2.pxb
 
-      - name: Verify Multiverse v2.3 (Native AOT -O3 Speed + Zero-Python C11 Server)
+      - name: Verify Multiverse v2.4 (Native AOT -O3 Speed + Zero-Python C11 Server)
         run: |
           set -e
           PXC=$(find . -maxdepth 3 -type f -name 'pxc-linux-x64' | head -n 1)
@@ -128,7 +128,9 @@ jobs:
           chmod +x "$PXC" tools/build_apk.sh
           "$PXC" apk tests/notes_app.px /tmp/notes_apk_proj
           bash tools/build_apk.sh /tmp/notes_apk_proj dist/px-notes-demo.apk
-          ls -lh dist/px-notes-demo.apk
+          "$PXC" apk tests/media_studio.px /tmp/studio_apk_proj
+          bash tools/build_apk.sh /tmp/studio_apk_proj dist/px-studio-v24.apk
+          ls -lh dist/px-notes-demo.apk dist/px-studio-v24.apk
 
       - name: Publish Release (px-latest)
         env:
@@ -137,7 +139,7 @@ jobs:
           set -e
           TAG="px-latest"
           FILES=""
-          for f in build/pxc.jar build/pxc-android-arm64 build/pxc-android-arm64.gz build/pxc-linux-x64 dist/px-notes-demo.apk; do
+          for f in build/pxc.jar build/pxc-android-arm64 build/pxc-android-arm64.gz build/pxc-linux-x64 dist/px-notes-demo.apk dist/px-studio-v24.apk; do
             [ -f "$f" ] && FILES="$FILES $f"
           done
           if gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
