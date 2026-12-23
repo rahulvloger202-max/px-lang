@@ -1,0 +1,201 @@
+app "PX Compiler Studio" id "com.rk.pxstudio" mode "ide" theme "dark"
+allow internet, storage, vibrate, compiler
+
+style
+.ide{display:flex;flex-direction:column;height:100vh;width:100vw;background:#090d16}
+.top{display:flex;align-items:center;gap:8px;padding:10px 12px;background:#0f172a;border-bottom:1px solid #1e293b}
+.logo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:15px;color:#f8fafc;white-space:nowrap}
+.fname{flex:1;font-size:12px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:monospace}
+.ibtn{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:10px;padding:8px 10px;font-weight:700;font-size:12px;cursor:pointer;color:#fff;background:#1e293b}
+.ibtn.run{background:#16a34a}.ibtn.upg{background:#2563eb}.ibtn.save{background:#334155}
+.ibtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.main{flex:1;position:relative;overflow:hidden}
+.pane{position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden}
+.pane.active{display:flex}
+.exbar{display:flex;gap:8px;padding:10px;background:#0f172a;border-bottom:1px solid #1e293b;align-items:center}
+.expath{flex:1;font-size:12px;color:#38bdf8;font-family:monospace}
+.exlist{flex:1;overflow:auto;padding:8px}
+.erow{display:flex;align-items:center;gap:10px;padding:11px 12px;margin-bottom:6px;background:#111a2e;border:1px solid #1e293b;border-radius:12px;cursor:pointer}
+.erow svg{width:18px;height:18px;flex-shrink:0}
+.erow .en{flex:1;font-size:14px;font-weight:600;color:#e2e8f0}
+.erow .es{font-size:11px;color:#64748b;font-family:monospace}
+.edwrap{flex:1;display:flex;flex-direction:column}
+.ed{flex:1;width:100%;border:0;outline:0;resize:none;padding:12px;background:#070b14;color:#e2e8f0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.5;tab-size:2}
+.edstat{display:flex;justify-content:space-between;padding:6px 12px;background:#0f172a;border-top:1px solid #1e293b;font-size:11px;color:#94a3b8;font-family:monospace}
+.conout{flex:1;margin:0;padding:12px;overflow:auto;background:#050810;color:#86efac;font-family:monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.conbar{display:flex;gap:6px;padding:8px;background:#0f172a;border-top:1px solid #1e293b}
+.coninp{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #334155;background:#090d16;color:#fff;font-family:monospace;font-size:13px}
+.pvframe{flex:1;width:100%;border:0;background:#090d16}
+.bnav{display:flex;background:#0f172a;border-top:1px solid #1e293b;padding:5px}
+.btab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;border:0;background:transparent;color:#94a3b8;font-size:11px;font-weight:700;border-radius:10px;cursor:pointer}
+.btab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.btab.active{color:#38bdf8;background:#1e293b}
+end
+
+view
+<div class="ide">
+  <header class="top">
+    <div class="logo">
+      <svg width="24" height="24" viewBox="0 0 108 108"><rect width="108" height="108" rx="24" fill="#1d4ed8"/><path fill="#38bdf8" d="M24,30h20c10,0 16,6 16,14c0,8 -6,14 -16,14h-11v20h-9V30zM33,50h11c4,0 7,-2 7,-6c0,-4 -3,-6 -7,-6h-11v12z"/><path fill="#facc15" d="M58,30h10l8,16l8,-16h10l-13,22l14,26h-10l-9,-17l-9,17h-10l14,-26L58,30z"/></svg>
+      <span>PX Studio</span>
+    </div>
+    <div id="curFile" class="fname">demo_app.px</div>
+    <button class="ibtn save" onclick="saveFile()" title="Save"><svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>
+    <button class="ibtn run" onclick="runCurrent()"><svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>Run</button>
+    <button class="ibtn upg" onclick="doUpgrade()" title="Self-Upgrade"><svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></button>
+  </header>
+
+  <main class="main">
+    <section id="p-exp" class="pane active">
+      <div class="exbar">
+        <button class="ibtn" onclick="goUp()">Up</button>
+        <div id="exPath" class="expath">/workspace</div>
+        <button class="ibtn upg" onclick="newFile()">+ New .px</button>
+      </div>
+      <div id="exList" class="exlist"></div>
+    </section>
+
+    <section id="p-ed" class="pane">
+      <div class="edwrap">
+        <textarea id="codeEd" class="ed" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+        <div class="edstat"><span id="edMeta">Lines: 0</span><span>PX v2.7 Self-Hosted</span></div>
+      </div>
+    </section>
+
+    <section id="p-con" class="pane">
+      <div class="exbar">
+        <button class="ibtn upg" onclick="doUpgrade()">Self-Compile & Upgrade</button>
+        <button class="ibtn run" onclick="reloadStudio()">Reload IDE</button>
+        <button class="ibtn" onclick="clearCon()">Clear</button>
+      </div>
+      <pre id="conOut" class="conout">PX Compiler Studio v2.7 Ready.\nTap any .px file in Explorer -> Edit -> Run.\nEdit compiler/pxc.px or studio/px_studio.px -> tap Self-Compile & Upgrade!\n</pre>
+      <div class="conbar">
+        <input id="cmdInp" class="coninp" placeholder="pxc doctor | version | run hello.px | upgrade" onkeydown="if(event.key==='Enter')sendCmd()"/>
+        <button class="ibtn upg" onclick="sendCmd()">Run</button>
+      </div>
+    </section>
+
+    <section id="p-pv" class="pane">
+      <iframe id="pvFrame" class="pvframe" sandbox="allow-scripts allow-modals allow-forms"></iframe>
+    </section>
+  </main>
+
+  <nav class="bnav">
+    <button class="btab active" data-t="exp" onclick="tab('exp')"><svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>Explorer</button>
+    <button class="btab" data-t="ed" onclick="tab('ed')"><svg viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Editor</button>
+    <button class="btab" data-t="con" onclick="tab('con')"><svg viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>Console</button>
+    <button class="btab" data-t="pv" onclick="tab('pv')"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>Preview</button>
+  </nav>
+</div>
+end
+
+script
+let CUR_DIR = "";
+let CUR_FILE = "demo_app.px";
+const ed = document.getElementById("codeEd");
+const con = document.getElementById("conOut");
+const pv = document.getElementById("pvFrame");
+
+function tab(name) {
+  document.querySelectorAll(".pane").forEach(p => p.classList.toggle("active", p.id === "p-" + name));
+  document.querySelectorAll(".btab").forEach(b => b.classList.toggle("active", b.dataset.t === name));
+}
+function log(t) { con.textContent += "\n" + t; con.scrollTop = con.scrollHeight; }
+function clearCon() { con.textContent = "Console cleared.\n"; }
+function updateMeta() { document.getElementById("edMeta").textContent = "File: " + CUR_FILE + " | Lines: " + ed.value.split("\n").length; }
+ed.addEventListener("input", updateMeta);
+
+function loadDir(dir) {
+  CUR_DIR = dir || "";
+  document.getElementById("exPath").textContent = "/workspace" + (CUR_DIR ? "/" + CUR_DIR : "");
+  const box = document.getElementById("exList");
+  if (!window.PXIde) { box.innerHTML = "<div class='erow'><span class='en'>Install APK to use native Explorer</span></div>"; return; }
+  const items = JSON.parse(PXIde.listFiles(CUR_DIR) || "[]");
+  const icoDir = "<svg viewBox='0 0 24 24' fill='#facc15'><path d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'/></svg>";
+  const icoFile = "<svg viewBox='0 0 24 24' fill='none' stroke='#38bdf8' stroke-width='2'><path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/><polyline points='14 2 14 8 20 8'/></svg>";
+  box.innerHTML = items.map(it =>
+    "<div class='erow' onclick='openEntry(\"" + it.path + "\"," + it.dir + ")'>" +
+    (it.dir ? icoDir : icoFile) +
+    "<span class='en'>" + it.name + "</span><span class='es'>" + (it.dir ? "DIR" : (it.size + " B")) + "</span></div>"
+  ).join("") || "<div class='erow'><span class='en'>Empty folder</span></div>";
+}
+
+function goUp() {
+  if (!CUR_DIR) return;
+  const i = CUR_DIR.lastIndexOf("/");
+  loadDir(i > 0 ? CUR_DIR.slice(0, i) : "");
+}
+
+function openEntry(path, isDir) {
+  if (isDir) { loadDir(path); return; }
+  CUR_FILE = path;
+  document.getElementById("curFile").textContent = path;
+  if (window.PXIde) ed.value = PXIde.readFile(path);
+  updateMeta();
+  tab("ed");
+}
+
+function newFile() {
+  const n = prompt("Nayi file ka naam (e.g. my_app.px):", "my_app.px");
+  if (!n) return;
+  const p = CUR_DIR ? (CUR_DIR + "/" + n) : n;
+  if (window.PXIde) {
+    PXIde.writeFile(p, 'app "My App" id "com.rk.myapp" theme "dark"\nscreen "Home"\n  title "Hello from PX!"\n  button "Tap Me" -> toast("Working!")\n');
+    loadDir(CUR_DIR);
+    openEntry(p, false);
+    toast("Created " + n);
+  }
+}
+
+function saveFile() {
+  if (!window.PXIde) { toast("APK mode required"); return; }
+  const r = PXIde.writeFile(CUR_FILE, ed.value);
+  toast(r === "OK" ? "Saved: " + CUR_FILE : r);
+}
+
+function runCurrent() {
+  if (!window.PXIde) { toast("Install APK to run native pxc"); return; }
+  PXIde.writeFile(CUR_FILE, ed.value);
+  log("$ pxc run " + CUR_FILE);
+  const res = JSON.parse(PXIde.runFile(CUR_FILE));
+  if (res.log) log(res.log);
+  if (res.mode === "preview") {
+    pv.srcdoc = res.html;
+    tab("pv");
+    toast("Live Preview Ready!");
+  } else {
+    tab("con");
+  }
+}
+
+function sendCmd() {
+  const inp = document.getElementById("cmdInp");
+  const cmd = inp.value.trim();
+  if (!cmd || !window.PXIde) return;
+  inp.value = "";
+  log("$ " + cmd);
+  setTimeout(() => { log(PXIde.runCmd(cmd)); }, 30);
+}
+
+function doUpgrade() {
+  if (!window.PXIde) { toast("Install APK to self-upgrade"); return; }
+  PXIde.writeFile(CUR_FILE, ed.value);
+  tab("con");
+  log("=== Starting Self-Compile & Upgrade ===");
+  setTimeout(() => {
+    const out = PXIde.selfUpgrade();
+    log(out);
+    toast("Upgrade complete!");
+  }, 50);
+}
+
+function reloadStudio() {
+  if (window.PXIde) PXIde.reloadIde();
+}
+
+loadDir("");
+if (window.PXIde) {
+  const d = PXIde.readFile(CUR_FILE);
+  if (d) { ed.value = d; updateMeta(); }
+}
+end
