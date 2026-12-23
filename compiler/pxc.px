@@ -1,4 +1,4 @@
-# pxc v1.0 — Pure .px Self-Hosted Compiler + Native PXB1 Bytecode VM
+# pxc v2.7 — Pure .px Self-Hosted Compiler + Native PXB1 Bytecode VM
 console "pxc"
 
 use str
@@ -1253,104 +1253,317 @@ fn detectTarget(src)
     i += 1
   return "pxb"
 
+fn mvSplitCh(s, ch)
+  let out = []
+  let cur = ""
+  let i = 0
+  let n = len(s)
+  while i < n
+    if s[i] == ch
+      out.add(mvTrim(cur))
+      cur = ""
+    else
+      cur += s[i]
+    i += 1
+  if mvTrim(cur) != "" or len(out) > 0: out.add(mvTrim(cur))
+  return out
+
 fn compileWeb(src)
+  let LB = "{"
+  let RB = "}"
   let lines = str.lines(src)
-  let title = "PX Web App"
+  let title = "PX Website"
   let theme = "dark"
+  let accent = "#2563eb"
+  let navHtml = ""
   let body = ""
+  let footerTxt = ""
+  let customJs = ""
   let inps = []
   let btns = []
-  let cardsOpen = false
+  let listKeys = []
+  let canvases = []
+  let inScript = false
+  let inGrid = false
   let i = 0
+  let tr = ""
   let q = []
+  let rest = ""
+  let sp = 0
+  let iid = ""
+  let ph = ""
+  let lbl = ""
+  let ar = 0
+  let act = ""
+  let bid = 0
+  let msrc = ""
+  let mcap = ""
+  let parts = []
+  let pi = 0
+  let kv = []
+  let sid = ""
+  let cols = ""
+  let ch = ""
+  let opts = []
+  let oi = 0
+  let feats = []
+  let fi = 0
+  let fhtml = ""
+  let pbtn = ""
+  let ctag = ""
+  let hbtn = ""
   while i < len(lines)
-    let tr = mvTrim(lines[i])
-    if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "allow ") or startsWith(tr, "use ") or startsWith(tr, "page ")
+    tr = mvTrim(lines[i])
+    if inScript
+      if tr == "end": inScript = false
+      else: customJs += lines[i] + "\n"
+      i += 1
+      continue
+    if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "use ") or startsWith(tr, "allow ")
+      i += 1
+      continue
+    if tr == "script"
+      inScript = true
+      i += 1
+      continue
+    if tr == "end"
+      if inGrid
+        body += "</div>"
+        inGrid = false
       i += 1
       continue
     if startsWith(tr, "web ")
       q = mvQuotes(tr)
       if len(q) > 0: title = q[0]
-      theme = mvProp(tr, "theme", "dark")
-      i += 1
-      continue
-    if startsWith(tr, "card ")
-      if not cardsOpen
-        body += "<div class='grid'>"
-        cardsOpen = true
+      theme = mvProp(tr, "theme", theme)
+      accent = mvProp(tr, "accent", accent)
+    elif startsWith(tr, "nav ")
       q = mvQuotes(tr)
-      let ct = len(q) > 0 ? mvEsc(q[0]) : "Card"
-      let cd = len(q) > 1 ? mvEsc(q[1]) : ""
-      body += "<div class='card'><h3>" + ct + "</h3><p>" + cd + "</p></div>"
-      i += 1
-      continue
-    if cardsOpen
-      body += "</div>"
-      cardsOpen = false
-    if startsWith(tr, "hero ")
+      lbl = len(q) > 0 ? mvEsc(q[0]) : mvEsc(title)
+      navHtml = "<nav class='nav'><div class='ninner'><a class='brand' href='#top'>" + lbl + "</a><div class='nlinks'>"
+      if len(q) > 1
+        parts = mvSplitCh(q[1], ",")
+        pi = 0
+        while pi < len(parts)
+          kv = mvSplitCh(parts[pi], ":")
+          if len(kv) > 1: navHtml += "<a href='" + mvEsc(kv[1]) + "'>" + mvEsc(kv[0]) + "</a>"
+          elif len(kv) > 0 and kv[0] != "": navHtml += "<a href='#" + mvEsc(kv[0]) + "'>" + mvEsc(kv[0]) + "</a>"
+          pi += 1
+      navHtml += "</div></div></nav>"
+    elif startsWith(tr, "hero ")
       q = mvQuotes(tr)
-      let ht = len(q) > 0 ? mvEsc(q[0]) : title
-      let hs = len(q) > 1 ? mvEsc(q[1]) : ""
-      body += "<section class='hero'><h1>" + ht + "</h1><p>" + hs + "</p></section>"
+      hbtn = ""
+      if len(q) > 2
+        ar = mvFind(tr, "->", 0)
+        act = ar >= 0 ? mvTrim(substr(tr, ar + 2, len(tr))) : "toast('Hello!')"
+        bid = len(btns)
+        btns.add(act)
+        hbtn = "<button class='btn hbtn' onclick='pxBtn" + toText(bid) + "()'>" + mvEsc(q[2]) + "</button>"
+      body += "<header id='top' class='hero'><h1>" + (len(q) > 0 ? mvEsc(q[0]) : mvEsc(title)) + "</h1>"
+      if len(q) > 1: body += "<p>" + mvEsc(q[1]) + "</p>"
+      body += hbtn + "</header>"
+    elif startsWith(tr, "section ")
+      if inGrid
+        body += "</div>"
+        inGrid = false
+      q = mvQuotes(tr)
+      sid = mvProp(tr, "id", "sec" + toText(i))
+      body += "<div id='" + mvEsc(sid) + "' class='sec'><h2>" + (len(q) > 0 ? mvEsc(q[0]) : "Section") + "</h2></div>"
+    elif startsWith(tr, "grid ")
+      cols = mvTrim(substr(tr, 5, len(tr)))
+      body += "<div class='grid g" + (cols == "3" ? "3" : "2") + "'>"
+      inGrid = true
+    elif tr == "row"
+      body += "<div class='row'>"
+      inGrid = true
     elif startsWith(tr, "title ")
       q = mvQuotes(tr)
-      if len(q) > 0: body += "<h2>" + mvEsc(q[0]) + "</h2>"
+      if len(q) > 0: body += "<h2 class='wtitle'>" + mvEsc(q[0]) + "</h2>"
     elif startsWith(tr, "text ")
       q = mvQuotes(tr)
-      if len(q) > 0: body += "<p class='txt'>" + mvEsc(q[0]) + "</p>"
+      if len(q) > 0: body += "<p class='wtxt'>" + mvEsc(q[0]) + "</p>"
+    elif startsWith(tr, "badge ")
+      q = mvQuotes(tr)
+      if len(q) > 0: body += "<span class='badge'>" + mvEsc(q[0]) + "</span>"
+    elif tr == "divider"
+      body += "<hr class='divd'/>"
+    elif startsWith(tr, "card ")
+      q = mvQuotes(tr)
+      ctag = len(q) > 2 ? "<span class='ctag'>" + mvEsc(q[2]) + "</span>" : ""
+      body += "<div class='card'>" + ctag + "<h3>" + (len(q) > 0 ? mvEsc(q[0]) : "Card") + "</h3><p>" + (len(q) > 1 ? mvEsc(q[1]) : "") + "</p></div>"
+    elif startsWith(tr, "stat ")
+      q = mvQuotes(tr)
+      body += "<div class='stat'><span>" + (len(q) > 0 ? mvEsc(q[0]) : "Stat") + "</span><strong>" + (len(q) > 1 ? mvEsc(q[1]) : "0") + "</strong></div>"
+    elif startsWith(tr, "pricing ")
+      q = mvQuotes(tr)
+      fhtml = ""
+      if len(q) > 2
+        feats = mvSplitCh(q[2], "|")
+        fi = 0
+        while fi < len(feats)
+          if feats[fi] != "": fhtml += "<li>" + mvEsc(feats[fi]) + "</li>"
+          fi += 1
+      ar = mvFind(tr, "->", 0)
+      pbtn = ""
+      if ar >= 0
+        act = mvTrim(substr(tr, ar + 2, len(tr)))
+        bid = len(btns)
+        btns.add(act)
+        pbtn = "<button class='btn' onclick='pxBtn" + toText(bid) + "()'>Choose Plan</button>"
+      body += "<div class='card pcard'><h3>" + (len(q) > 0 ? mvEsc(q[0]) : "Plan") + "</h3><div class='price'>" + (len(q) > 1 ? mvEsc(q[1]) : "Free") + "</div><ul class='flist'>" + fhtml + "</ul>" + pbtn + "</div>"
     elif startsWith(tr, "image ")
       q = mvQuotes(tr)
-      if len(q) > 0: body += "<img class='img' src='" + mvEsc(q[0]) + "' alt='image'/>"
-    elif startsWith(tr, "footer ")
+      msrc = len(q) > 0 ? q[0] : ""
+      mcap = len(q) > 1 ? mvEsc(q[1]) : ""
+      body += "<figure class='media'><img src='" + mvEsc(msrc) + "' alt='image'/>"
+      if mcap != "": body += "<figcaption>" + mcap + "</figcaption>"
+      body += "</figure>"
+    elif startsWith(tr, "video ")
       q = mvQuotes(tr)
-      if len(q) > 0: body += "<footer>" + mvEsc(q[0]) + "</footer>"
+      msrc = len(q) > 0 ? q[0] : ""
+      mcap = len(q) > 1 ? mvEsc(q[1]) : ""
+      body += "<div class='media'><video src='" + mvEsc(msrc) + "' controls playsinline preload='metadata'></video>"
+      if mcap != "": body += "<div class='mcap'>" + mcap + "</div>"
+      body += "</div>"
+    elif startsWith(tr, "audio ")
+      q = mvQuotes(tr)
+      msrc = len(q) > 0 ? q[0] : ""
+      mcap = len(q) > 1 ? mvEsc(q[1]) : "Audio"
+      body += "<div class='card'><h3>" + mcap + "</h3><audio class='aud' src='" + mvEsc(msrc) + "' controls></audio></div>"
+    elif startsWith(tr, "canvas ")
+      rest = mvTrim(substr(tr, 7, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : (len(rest) > 0 ? rest : "cv" + toText(len(canvases)))
+      ch = mvProp(tr, "h", "240")
+      canvases.add(iid)
+      body += "<div class='cvwrap'><canvas id='pxc_" + iid + "' class='cv' width='680' height='" + mvEsc(ch) + "'></canvas>"
+      body += "<div class='cvbar'><button class='csw' style='background:#38bdf8' onclick='pxCvClr(\"" + iid + "\",\"#38bdf8\")'></button>"
+      body += "<button class='csw' style='background:#f43f5e' onclick='pxCvClr(\"" + iid + "\",\"#f43f5e\")'></button>"
+      body += "<button class='csw' style='background:#facc15' onclick='pxCvClr(\"" + iid + "\",\"#facc15\")'></button>"
+      body += "<button class='csw' style='background:#22c55e' onclick='pxCvClr(\"" + iid + "\",\"#22c55e\")'></button>"
+      body += "<button class='cvbtn' onclick='pxCanvas(\"" + iid + "\").clear()'>Clear</button></div></div>"
     elif startsWith(tr, "input ")
-      let rest = mvTrim(substr(tr, 6, len(tr)))
-      let sp = mvFind(rest, " ", 0)
-      let iid = sp > 0 ? substr(rest, 0, sp) : "inp" + toText(len(inps))
+      rest = mvTrim(substr(tr, 6, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : "inp" + toText(len(inps))
       q = mvQuotes(tr)
-      let ph = len(q) > 0 ? mvEsc(q[0]) : ""
+      ph = len(q) > 0 ? mvEsc(q[0]) : ""
       inps.add(iid)
       body += "<input id='px_" + iid + "' class='inp' placeholder='" + ph + "'/>"
+    elif startsWith(tr, "textarea ")
+      rest = mvTrim(substr(tr, 9, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : "ta" + toText(len(inps))
+      q = mvQuotes(tr)
+      ph = len(q) > 0 ? mvEsc(q[0]) : ""
+      inps.add(iid)
+      body += "<textarea id='px_" + iid + "' class='inp ta' placeholder='" + ph + "'></textarea>"
+    elif startsWith(tr, "select ")
+      rest = mvTrim(substr(tr, 7, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : "sel" + toText(len(inps))
+      q = mvQuotes(tr)
+      inps.add(iid)
+      body += "<select id='px_" + iid + "' class='inp'>"
+      if len(q) > 0
+        opts = mvSplitCh(q[0], ",")
+        oi = 0
+        while oi < len(opts)
+          body += "<option value='" + mvEsc(opts[oi]) + "'>" + mvEsc(opts[oi]) + "</option>"
+          oi += 1
+      body += "</select>"
+    elif startsWith(tr, "list ")
+      q = mvQuotes(tr)
+      lbl = len(q) > 0 ? q[0] : mvTrim(substr(tr, 5, len(tr)))
+      listKeys.add(lbl)
+      body += "<div class='lwrap'><div class='lhead'><span>" + mvEsc(lbl) + "</span><span id='pxc_" + mvEsc(lbl) + "'>0</span></div><div id='pxl_" + mvEsc(lbl) + "'></div></div>"
     elif startsWith(tr, "button ")
       q = mvQuotes(tr)
-      let lbl = len(q) > 0 ? mvEsc(q[0]) : "Button"
-      let ar = mvFind(tr, "->", 0)
-      let act = ar >= 0 ? mvTrim(substr(tr, ar + 2, len(tr))) : "toast('Clicked!')"
-      let bid = len(btns)
+      lbl = len(q) > 0 ? mvEsc(q[0]) : "Button"
+      ar = mvFind(tr, "->", 0)
+      act = ar >= 0 ? mvTrim(substr(tr, ar + 2, len(tr))) : "toast('Done!')"
+      bid = len(btns)
       btns.add(act)
       body += "<button class='btn' onclick='pxBtn" + toText(bid) + "()'>" + lbl + "</button>"
+    elif startsWith(tr, "footer ")
+      q = mvQuotes(tr)
+      if len(q) > 0: footerTxt = mvEsc(q[0])
     i += 1
-  if cardsOpen: body += "</div>"
+  if inGrid: body += "</div>"
   let bg = theme == "light" ? "#f8fafc" : "#0b1120"
   let fg = theme == "light" ? "#0f172a" : "#e2e8f0"
-  let cbg = theme == "light" ? "#ffffff" : "#1e293b"
-  let brd = theme == "light" ? "#cbd5e1" : "#334155"
-  let js = "const pxOpen=(u)=>window.open(u,'_blank');\n"
-  js += "function toast(m){const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2600);}\n"
-  js += "function pxVal(id){const e=document.getElementById('px_'+id);return e?e.value:'';}\n"
+  let cbg = theme == "light" ? "#ffffff" : "#131c31"
+  let brd = theme == "light" ? "#cbd5e1" : "#24324d"
+  let lkJs = ""
+  let li = 0
+  while li < len(listKeys)
+    if li > 0: lkJs += ","
+    lkJs += "'" + mvEsc(listKeys[li]) + "'"
+    li += 1
+  let cvJs = ""
+  let ci = 0
+  while ci < len(canvases)
+    if ci > 0: cvJs += ","
+    cvJs += "'" + mvEsc(canvases[ci]) + "'"
+    ci += 1
+  let js = "const LKEYS=[" + lkJs + "];const CKEYS=[" + cvJs + "];const PX_CV=" + LB + RB + ";\n"
+  js += "function toast(m)" + LB + "const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2400);" + RB + "\n"
+  js += "function pxVal(id)" + LB + "const e=document.getElementById('px_'+id);return e?e.value:'';" + RB + "\n"
+  js += "function setText(id,v)" + LB + "const e=document.getElementById(id);if(e)e.textContent=v;" + RB + "\n"
+  js += "function apiGet(u,cb)" + LB + "fetch(u).then(r=>r.text()).then(cb).catch(e=>toast('API Error'));" + RB + "\n"
+  js += "function apiPost(u,d,cb)" + LB + "fetch(u," + LB + "method:'POST',headers:" + LB + "'Content-Type':'application/json'" + RB + ",body:JSON.stringify(d)" + RB + ").then(r=>r.text()).then(cb).catch(e=>toast('API Error'));" + RB + "\n"
+  js += "function pxLoad(k)" + LB + "try" + LB + "return JSON.parse(localStorage.getItem('pxw_'+k)||'[]');" + RB + "catch(e)" + LB + "return [];" + RB + RB + "\n"
+  js += "function pxSave(k,a)" + LB + "try" + LB + "localStorage.setItem('pxw_'+k,JSON.stringify(a));" + RB + "catch(e)" + LB + RB + RB + "\n"
+  js += "function addItem(k,v)" + LB + "v=String(v||'').trim();if(!v)" + LB + "toast('Pehle kuch likho!');return;" + RB + "const a=pxLoad(k);a.unshift(v);pxSave(k,a);renderLists();toast('Saved!');" + RB + "\n"
+  js += "function delItem(k,ix)" + LB + "const a=pxLoad(k);a.splice(ix,1);pxSave(k,a);renderLists();" + RB + "\n"
+  js += "function clearList(k)" + LB + "pxSave(k,[]);renderLists();toast('Cleared');" + RB + "\n"
+  js += "function renderLists()" + LB + "LKEYS.forEach(k=>" + LB + "const b=document.getElementById('pxl_'+k);const c=document.getElementById('pxc_'+k);if(!b)return;const a=pxLoad(k);if(c)c.textContent=a.length;b.innerHTML=a.length?a.map((it,ix)=>'<div class=\"lrow\"><span>'+it.replace(/</g,'&lt;')+'</span><button class=\"xbtn\" onclick=\"delItem(\\''+k+'\\','+ix+')\">X</button></div>').join(''):'<div class=\"empty\">Abhi kuch nahi hai...</div>';" + RB + ");" + RB + "\n"
+  js += "function pxCvClr(id,c)" + LB + "if(PX_CV[id])PX_CV[id].color=c;" + RB + "\n"
+  js += "function pxCanvas(id)" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return null;const ctx=el.getContext('2d');return " + LB + "el,ctx,clear()" + LB + "ctx.fillStyle='#090d16';ctx.fillRect(0,0,el.width,el.height);" + RB + ",rect(x,y,w,h,c)" + LB + "ctx.fillStyle=c||'#38bdf8';ctx.fillRect(x,y,w,h);" + RB + ",circle(x,y,r,c)" + LB + "ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c||'#f43f5e';ctx.fill();" + RB + ",text(t,x,y,c)" + LB + "ctx.fillStyle=c||'#fff';ctx.font='bold 20px system-ui';ctx.fillText(t,x,y);" + RB + RB + ";" + RB + "\n"
+  js += "CKEYS.forEach(id=>" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return;const ctx=el.getContext('2d');ctx.fillStyle='#090d16';ctx.fillRect(0,0,el.width,el.height);const st=" + LB + "down:false,color:'#38bdf8'" + RB + ";PX_CV[id]=st;const pos=e=>" + LB + "const r=el.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return " + LB + "x:(t.clientX-r.left)*(el.width/r.width),y:(t.clientY-r.top)*(el.height/r.height)" + RB + ";" + RB + ";const stf=e=>" + LB + "e.preventDefault();st.down=true;const p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);" + RB + ";const mvf=e=>" + LB + "if(!st.down)return;e.preventDefault();const p=pos(e);ctx.lineTo(p.x,p.y);ctx.strokeStyle=st.color;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke();" + RB + ";const enf=()=>" + LB + "st.down=false;" + RB + ";el.addEventListener('mousedown',stf);el.addEventListener('mousemove',mvf);window.addEventListener('mouseup',enf);el.addEventListener('touchstart',stf," + LB + "passive:false" + RB + ");el.addEventListener('touchmove',mvf," + LB + "passive:false" + RB + ");el.addEventListener('touchend',enf);" + RB + ");renderLists();\n"
   let bi = 0
+  let ii = 0
   while bi < len(btns)
-    js += "function pxBtn" + toText(bi) + "(){const open=pxOpen;"
-    let ii = 0
+    js += "function pxBtn" + toText(bi) + "()" + LB
+    ii = 0
     while ii < len(inps)
       js += "var " + inps[ii] + "=pxVal('" + inps[ii] + "');"
       ii += 1
-    js += btns[bi] + ";}\n"
+    js += btns[bi] + ";" + RB + "\n"
     bi += 1
-  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-  h += "<title>" + mvEsc(title) + "</title><style>"
-  h += "*{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}"
-  h += "body{margin:0;background:" + bg + ";color:" + fg + ";padding:18px;max-width:760px;margin-inline:auto;line-height:1.5}"
-  h += ".hero{padding:28px 20px;border-radius:18px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;margin-bottom:18px}"
-  h += ".hero h1{margin:0 0 8px;font-size:28px}.hero p{margin:0;opacity:.92}"
-  h += ".inp{width:100%;padding:12px 14px;margin:8px 0;border-radius:12px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:16px}"
-  h += ".btn{display:inline-block;padding:12px 18px;margin:8px 8px 8px 0;border:0;border-radius:12px;background:#3b82f6;color:#fff;font-weight:700;font-size:15px;cursor:pointer}"
-  h += ".btn:active{transform:scale(.97)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:14px 0}"
-  h += ".card{background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:16px}.card h3{margin:0 0 6px}.card p{margin:0;opacity:.85}"
-  h += ".img{max-width:100%;border-radius:14px;margin:10px 0}footer{margin-top:24px;opacity:.65;font-size:13px;text-align:center}"
-  h += ".toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.25s}"
-  h += ".toast.show{opacity:1}</style></head><body>" + body
+  js += customJs
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>" + mvEsc(title) + "</title><style>"
+  h += "*" + LB + "box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;scroll-behavior:smooth" + RB
+  h += "body" + LB + "margin:0;background:" + bg + ";color:" + fg + ";line-height:1.55" + RB
+  h += ".nav" + LB + "position:sticky;top:0;z-index:20;background:" + cbg + "ee;backdrop-filter:blur(10px);border-bottom:1px solid " + brd + RB
+  h += ".ninner" + LB + "max-width:960px;margin:auto;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap" + RB
+  h += ".brand" + LB + "font-weight:800;font-size:18px;color:" + fg + ";text-decoration:none" + RB
+  h += ".nlinks" + LB + "display:flex;gap:14px;flex-wrap:wrap" + RB + ".nlinks a" + LB + "color:" + fg + ";opacity:.8;text-decoration:none;font-weight:600;font-size:14px" + RB
+  h += ".wrap" + LB + "max-width:960px;margin:auto;padding:18px" + RB
+  h += ".hero" + LB + "background:linear-gradient(135deg," + accent + ",#4f46e5);color:#fff;padding:42px 24px;border-radius:22px;margin:10px 0 22px;text-align:center;box-shadow:0 12px 32px #0004" + RB
+  h += ".hero h1" + LB + "margin:0 0 10px;font-size:clamp(26px,5vw,42px)" + RB + ".hero p" + LB + "margin:0 auto 18px;max-width:640px;opacity:.92;font-size:16px" + RB
+  h += ".hbtn" + LB + "width:auto!important;padding:12px 26px!important;background:#fff!important;color:#0f172a!important" + RB
+  h += ".sec" + LB + "margin:28px 0 12px" + RB + ".sec h2,.wtitle" + LB + "margin:0;font-size:22px" + RB + ".wtxt" + LB + "opacity:.85" + RB
+  h += ".grid" + LB + "display:grid;gap:14px;margin:12px 0" + RB + ".g2" + LB + "grid-template-columns:repeat(auto-fit,minmax(240px,1fr))" + RB + ".g3" + LB + "grid-template-columns:repeat(auto-fit,minmax(200px,1fr))" + RB
+  h += ".row" + LB + "display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0" + RB + ".row>*" + LB + "flex:1;min-width:120px" + RB
+  h += ".card" + LB + "background:" + cbg + ";border:1px solid " + brd + ";border-radius:18px;padding:18px;margin:8px 0" + RB
+  h += ".card h3" + LB + "margin:0 0 6px;font-size:17px" + RB + ".card p" + LB + "margin:0;opacity:.82;font-size:14px" + RB
+  h += ".ctag,.badge" + LB + "display:inline-block;background:" + accent + "22;color:" + accent + ";font-size:11px;font-weight:800;padding:4px 10px;border-radius:99px;margin-bottom:8px" + RB
+  h += ".price" + LB + "font-size:28px;font-weight:800;color:#38bdf8;margin:6px 0 12px" + RB + ".flist" + LB + "margin:0 0 14px;padding-left:18px;opacity:.88;font-size:14px" + RB
+  h += ".stat" + LB + "display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:14px 16px;margin:8px 0" + RB + ".stat strong" + LB + "color:#38bdf8;font-size:20px" + RB
+  h += ".inp" + LB + "width:100%;padding:13px 14px;margin:8px 0;border-radius:12px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:15px" + RB + ".ta" + LB + "min-height:92px;resize:vertical" + RB
+  h += ".btn" + LB + "width:100%;padding:13px 18px;margin:6px 0;border:0;border-radius:12px;background:" + accent + ";color:#fff;font-weight:700;font-size:15px;cursor:pointer" + RB
+  h += ".media" + LB + "margin:12px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;overflow:hidden" + RB
+  h += ".media img,.media video" + LB + "display:block;width:100%;max-height:360px;object-fit:cover" + RB + ".media figcaption,.mcap" + LB + "padding:10px 14px;font-size:13px;opacity:.82" + RB + ".aud" + LB + "width:100%;margin-top:8px" + RB
+  h += ".cvwrap" + LB + "margin:12px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:12px" + RB + ".cv" + LB + "width:100%;display:block;border-radius:12px;touch-action:none" + RB
+  h += ".cvbar" + LB + "display:flex;gap:8px;align-items:center;margin-top:10px" + RB + ".csw" + LB + "width:26px;height:26px;border-radius:99px;border:2px solid #fff5;cursor:pointer" + RB + ".cvbtn" + LB + "margin-left:auto;border:0;background:#334155;color:#fff;padding:7px 14px;border-radius:10px;font-weight:700;cursor:pointer" + RB
+  h += ".lwrap" + LB + "margin:14px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:14px" + RB + ".lhead" + LB + "display:flex;justify-content:space-between;font-weight:700;font-size:13px;text-transform:uppercase;opacity:.75;margin-bottom:8px" + RB
+  h += ".lrow" + LB + "display:flex;justify-content:space-between;align-items:center;padding:9px 4px;border-top:1px solid " + brd + ";gap:8px" + RB + ".xbtn" + LB + "border:0;background:#ef4444;color:#fff;border-radius:8px;padding:4px 10px;font-weight:700;cursor:pointer" + RB + ".empty" + LB + "opacity:.55;font-size:14px" + RB
+  h += ".divd" + LB + "border:0;border-top:1px solid " + brd + ";margin:18px 0" + RB
+  h += "footer" + LB + "text-align:center;opacity:.65;padding:28px 16px;font-size:13px;border-top:1px solid " + brd + ";margin-top:28px" + RB
+  h += ".toast" + LB + "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 20px;border-radius:99px;font-weight:700;opacity:0;pointer-events:none;transition:.2s;z-index:30" + RB + ".toast.show" + LB + "opacity:1" + RB
+  h += "</style></head><body>" + navHtml + "<main class='wrap'>" + body + "</main>"
+  if footerTxt != "": h += "<footer>" + footerTxt + "</footer>"
   h += "<div id='px-toast' class='toast'></div><script>" + js + "</script></body></html>"
   return h
 
@@ -1657,7 +1870,6 @@ fn compileManifest(src)
   let title = "PX Mobile App"
   let pkgId = "com.rk.pxapp"
   let perms = ""
-  let hasIcon = false
   let i = 0
   let q = []
   let tr = ""
@@ -1667,15 +1879,11 @@ fn compileManifest(src)
       q = mvQuotes(tr)
       if len(q) > 0: title = q[0]
       pkgId = mvProp(tr, "id", pkgId)
-      if mvProp(tr, "icon", "") != "": hasIcon = true
-    elif startsWith(tr, "icon ")
-      hasIcon = true
     elif startsWith(tr, "allow ")
       perms = perms + " " + substr(tr, 6, len(tr))
     i += 1
-  let iconAttr = hasIcon ? " android:icon=\"@mipmap/ic_launcher\"" : ""
   let m = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
-  m += "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"" + mvEsc(pkgId) + "\" android:versionCode=\"1\" android:versionName=\"1.0\">\n"
+  m += "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"" + mvEsc(pkgId) + "\" android:versionCode=\"1\" android:versionName=\"2.7\">\n"
   m += "  <uses-sdk android:minSdkVersion=\"24\" android:targetSdkVersion=\"34\" />\n"
   if mvFind(perms, "internet", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.INTERNET\" />\n"
   if mvFind(perms, "storage", 0) >= 0
@@ -1683,10 +1891,9 @@ fn compileManifest(src)
     m += "  <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" />\n"
   if mvFind(perms, "camera", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.CAMERA\" />\n"
   if mvFind(perms, "mic", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.RECORD_AUDIO\" />\n"
-  if mvFind(perms, "location", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n"
   if mvFind(perms, "vibrate", 0) >= 0: m += "  <uses-permission android:name=\"android.permission.VIBRATE\" />\n"
-  m += "  <application android:label=\"" + mvEsc(title) + "\"" + iconAttr + " android:usesCleartextTraffic=\"true\" android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
-  m += "    <activity android:name=\".MainActivity\" android:exported=\"true\">\n"
+  m += "  <application android:label=\"" + mvEsc(title) + "\" android:icon=\"@mipmap/ic_launcher\" android:extractNativeLibs=\"true\" android:usesCleartextTraffic=\"true\" android:theme=\"@android:style/Theme.DeviceDefault.NoActionBar\">\n"
+  m += "    <activity android:name=\".MainActivity\" android:exported=\"true\" android:windowSoftInputMode=\"adjustResize\">\n"
   m += "      <intent-filter>\n"
   m += "        <action android:name=\"android.intent.action.MAIN\" />\n"
   m += "        <category android:name=\"android.intent.category.LAUNCHER\" />\n"
@@ -1703,16 +1910,25 @@ fn compileApp(src)
   let title = "PX Mobile App"
   let pkgId = "com.rk.pxapp"
   let theme = "dark"
+  let accent = "#2563eb"
+  let mode = "app"
   let perms = ""
   let scrNames = []
   let scrHtmls = []
   let curScr = ""
   let curHtml = ""
+  let customCss = ""
+  let customView = ""
+  let customJs = ""
   let inps = []
   let togs = []
   let btns = []
   let listKeys = []
   let canvases = []
+  let inStyle = false
+  let inView = false
+  let inScript = false
+  let inGrid = false
   let i = 0
   let q = []
   let tr = ""
@@ -1731,9 +1947,45 @@ fn compileApp(src)
   let msrc = ""
   let mcap = ""
   let ch = ""
+  let opts = []
+  let oi = 0
+  let pval = ""
   while i < len(lines)
     tr = mvTrim(lines[i])
+    if inStyle
+      if tr == "end": inStyle = false
+      else: customCss += lines[i] + "\n"
+      i += 1
+      continue
+    if inView
+      if tr == "end": inView = false
+      else: customView += lines[i] + "\n"
+      i += 1
+      continue
+    if inScript
+      if tr == "end": inScript = false
+      else: customJs += lines[i] + "\n"
+      i += 1
+      continue
     if len(tr) == 0 or startsWith(tr, "#") or startsWith(tr, "//") or startsWith(tr, "use ") or startsWith(tr, "icon ")
+      i += 1
+      continue
+    if tr == "style"
+      inStyle = true
+      i += 1
+      continue
+    if tr == "view"
+      inView = true
+      i += 1
+      continue
+    if tr == "script"
+      inScript = true
+      i += 1
+      continue
+    if tr == "end"
+      if inGrid
+        curHtml += "</div>"
+        inGrid = false
       i += 1
       continue
     if startsWith(tr, "app ")
@@ -1741,6 +1993,8 @@ fn compileApp(src)
       if len(q) > 0: title = q[0]
       pkgId = mvProp(tr, "id", pkgId)
       theme = mvProp(tr, "theme", theme)
+      accent = mvProp(tr, "accent", accent)
+      mode = mvProp(tr, "mode", mode)
       i += 1
       continue
     if startsWith(tr, "allow ")
@@ -1749,6 +2003,9 @@ fn compileApp(src)
       i += 1
       continue
     if startsWith(tr, "screen ")
+      if inGrid
+        curHtml += "</div>"
+        inGrid = false
       if curScr != ""
         scrNames.add(curScr)
         scrHtmls.add(curHtml)
@@ -1759,12 +2016,30 @@ fn compileApp(src)
       i += 1
       continue
     if curScr == "": curScr = "Home"
-    if startsWith(tr, "title ")
+    if tr == "row"
+      curHtml += "<div class='row'>"
+      inGrid = true
+    elif startsWith(tr, "grid ")
+      curHtml += "<div class='grid2'>"
+      inGrid = true
+    elif startsWith(tr, "title ")
       q = mvQuotes(tr)
       if len(q) > 0: curHtml += "<h2 class='stitle'>" + mvEsc(q[0]) + "</h2>"
     elif startsWith(tr, "text ")
       q = mvQuotes(tr)
       if len(q) > 0: curHtml += "<p class='stxt'>" + mvEsc(q[0]) + "</p>"
+    elif startsWith(tr, "badge ")
+      q = mvQuotes(tr)
+      if len(q) > 0: curHtml += "<span class='badge'>" + mvEsc(q[0]) + "</span>"
+    elif tr == "divider"
+      curHtml += "<hr class='divd'/>"
+    elif startsWith(tr, "progress ")
+      rest = mvTrim(substr(tr, 9, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      pval = sp > 0 ? substr(rest, 0, sp) : rest
+      q = mvQuotes(tr)
+      lbl = len(q) > 0 ? mvEsc(q[0]) : "Progress"
+      curHtml += "<div class='pwrap'><div class='plbl'><span>" + lbl + "</span><strong>" + mvEsc(pval) + "%</strong></div><div class='pbar2'><div style='width:" + mvEsc(pval) + "%'></div></div></div>"
     elif startsWith(tr, "card ")
       q = mvQuotes(tr)
       ct = len(q) > 0 ? mvEsc(q[0]) : "Card"
@@ -1804,12 +2079,10 @@ fn compileApp(src)
       ch = mvProp(tr, "h", "240")
       canvases.add(iid)
       curHtml += "<div class='cvwrap'><canvas id='pxc_" + iid + "' class='cv' width='460' height='" + mvEsc(ch) + "'></canvas>"
-      curHtml += "<div class='cvbar'>"
-      curHtml += "<button class='csw' style='background:#38bdf8' onclick='pxCvClr(\"" + iid + "\",\"#38bdf8\")'></button>"
+      curHtml += "<div class='cvbar'><button class='csw' style='background:#38bdf8' onclick='pxCvClr(\"" + iid + "\",\"#38bdf8\")'></button>"
       curHtml += "<button class='csw' style='background:#f43f5e' onclick='pxCvClr(\"" + iid + "\",\"#f43f5e\")'></button>"
       curHtml += "<button class='csw' style='background:#facc15' onclick='pxCvClr(\"" + iid + "\",\"#facc15\")'></button>"
       curHtml += "<button class='csw' style='background:#22c55e' onclick='pxCvClr(\"" + iid + "\",\"#22c55e\")'></button>"
-      curHtml += "<button class='csw' style='background:#ffffff' onclick='pxCvClr(\"" + iid + "\",\"#ffffff\")'></button>"
       curHtml += "<button class='cvbtn' onclick='pxCanvas(\"" + iid + "\").clear()'>Clear</button></div></div>"
     elif startsWith(tr, "input ")
       rest = mvTrim(substr(tr, 6, len(tr)))
@@ -1819,6 +2092,28 @@ fn compileApp(src)
       ph = len(q) > 0 ? mvEsc(q[0]) : ""
       inps.add(iid)
       curHtml += "<input id='px_" + iid + "' class='inp' placeholder='" + ph + "'/>"
+    elif startsWith(tr, "textarea ")
+      rest = mvTrim(substr(tr, 9, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : "ta" + toText(len(inps))
+      q = mvQuotes(tr)
+      ph = len(q) > 0 ? mvEsc(q[0]) : ""
+      inps.add(iid)
+      curHtml += "<textarea id='px_" + iid + "' class='inp ta' placeholder='" + ph + "'></textarea>"
+    elif startsWith(tr, "select ")
+      rest = mvTrim(substr(tr, 7, len(tr)))
+      sp = mvFind(rest, " ", 0)
+      iid = sp > 0 ? substr(rest, 0, sp) : "sel" + toText(len(inps))
+      q = mvQuotes(tr)
+      inps.add(iid)
+      curHtml += "<select id='px_" + iid + "' class='inp'>"
+      if len(q) > 0
+        opts = mvSplitCh(q[0], ",")
+        oi = 0
+        while oi < len(opts)
+          curHtml += "<option value='" + mvEsc(opts[oi]) + "'>" + mvEsc(opts[oi]) + "</option>"
+          oi += 1
+      curHtml += "</select>"
     elif startsWith(tr, "toggle ")
       rest = mvTrim(substr(tr, 7, len(tr)))
       sp = mvFind(rest, " ", 0)
@@ -1841,6 +2136,15 @@ fn compileApp(src)
       btns.add(act)
       curHtml += "<button class='btn' onclick='pxBtn" + toText(bid) + "()'>" + lbl + "</button>"
     i += 1
+  if mode == "ide"
+    let ih = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no'><title>" + mvEsc(title) + "</title><style>"
+    ih += "*" + LB + "box-sizing:border-box;-webkit-tap-highlight-color:transparent" + RB + "html,body" + LB + "margin:0;padding:0;height:100%;background:#090d16;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;overflow:hidden" + RB
+    ih += ".toast" + LB + "position:fixed;left:50%;bottom:66px;transform:translateX(-50%);background:#10b981;color:#fff;padding:8px 16px;border-radius:99px;font-weight:700;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:99" + RB + ".toast.show" + LB + "opacity:1" + RB
+    ih += customCss + "</style></head><body>" + customView + "<div id='px-toast' class='toast'></div><script>"
+    ih += "function toast(m)" + LB + "const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2200);" + RB + "\n"
+    ih += customJs + "</script></body></html>"
+    return ih
+  if inGrid: curHtml += "</div>"
   if curScr != ""
     scrNames.add(curScr)
     scrHtmls.add(curHtml)
@@ -1879,37 +2183,25 @@ fn compileApp(src)
     if ci > 0: cvJs += ","
     cvJs += "'" + mvEsc(canvases[ci]) + "'"
     ci += 1
-  let js = "const APP_ID='" + mvEsc(pkgId) + "';const LKEYS=[" + lkJs + "];const TKEYS=[" + tgJs + "];const CKEYS=[" + cvJs + "];\n"
+  let js = "const APP_ID='" + mvEsc(pkgId) + "';const LKEYS=[" + lkJs + "];const TKEYS=[" + tgJs + "];const CKEYS=[" + cvJs + "];const PX_CV=" + LB + RB + ";\n"
   js += "const pxOpen=(u)=>window.open(u,'_blank');\n"
   js += "function toast(m)" + LB + "const t=document.getElementById('px-toast');t.textContent=m;t.className='toast show';setTimeout(()=>t.className='toast',2400);" + RB + "\n"
-  js += "const device=" + LB
-  js += "vibrate(ms)" + LB + "ms=ms||80;if(window.PXAndroid)PXAndroid.vibrate(ms);else if(navigator.vibrate)navigator.vibrate(ms);toast('Vibrate '+ms+'ms');" + RB + ","
-  js += "toast(m)" + LB + "if(window.PXAndroid)PXAndroid.toast(String(m));else toast(String(m));" + RB + ","
-  js += "share(t)" + LB + "if(window.PXAndroid)PXAndroid.share(String(t));else if(navigator.share)navigator.share(" + LB + "text:String(t)" + RB + ");else toast('Share: '+t);" + RB + ","
-  js += "battery()" + LB + "return window.PXAndroid?PXAndroid.battery():100;" + RB + ","
-  js += "info()" + LB + "return window.PXAndroid?PXAndroid.deviceInfo():(navigator.platform||'Web Browser');" + RB
-  js += RB + ";\n"
+  js += "function apiGet(u,cb)" + LB + "fetch(u).then(r=>r.text()).then(cb).catch(e=>toast('API Error'));" + RB + "\n"
+  js += "function apiPost(u,d,cb)" + LB + "fetch(u," + LB + "method:'POST',headers:" + LB + "'Content-Type':'application/json'" + RB + ",body:JSON.stringify(d)" + RB + ").then(r=>r.text()).then(cb).catch(e=>toast('API Error'));" + RB + "\n"
+  js += "const device=" + LB + "vibrate(ms)" + LB + "ms=ms||80;if(window.PXAndroid)PXAndroid.vibrate(ms);else if(navigator.vibrate)navigator.vibrate(ms);toast('Vibrate '+ms+'ms');" + RB + ",toast(m)" + LB + "if(window.PXAndroid)PXAndroid.toast(String(m));else toast(String(m));" + RB + ",share(t)" + LB + "if(window.PXAndroid)PXAndroid.share(String(t));else toast('Share: '+t);" + RB + ",battery()" + LB + "return window.PXAndroid?PXAndroid.battery():100;" + RB + ",info()" + LB + "return window.PXAndroid?PXAndroid.deviceInfo():(navigator.platform||'Browser');" + RB + RB + ";\n"
   js += "function pxVal(id)" + LB + "const e=document.getElementById('px_'+id);return e?e.value:'';" + RB + "\n"
   js += "function pxChk(id)" + LB + "const e=document.getElementById('px_'+id);return e?e.checked:false;" + RB + "\n"
   js += "function pxLoad(k)" + LB + "try" + LB + "return JSON.parse(localStorage.getItem(APP_ID+'_'+k)||'[]');" + RB + "catch(e)" + LB + "return [];" + RB + RB + "\n"
   js += "function pxSave(k,a)" + LB + "try" + LB + "localStorage.setItem(APP_ID+'_'+k,JSON.stringify(a));" + RB + "catch(e)" + LB + RB + RB + "\n"
   js += "function pxSaveTog(id)" + LB + "try" + LB + "localStorage.setItem(APP_ID+'_t_'+id,pxChk(id)?'1':'0');" + RB + "catch(e)" + LB + RB + RB + "\n"
   js += "function nav(name)" + LB + "document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('active',s.dataset.scr===name));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));" + RB + "\n"
-  js += "function addItem(k,v)" + LB + "v=String(v||'').trim();if(!v)" + LB + "toast('Pehle kuch likho!');return;" + RB + "const a=pxLoad(k);a.unshift(v);pxSave(k,a);renderLists();document.querySelectorAll('.inp').forEach(e=>e.value='');toast('Save ho gaya!');" + RB + "\n"
+  js += "function addItem(k,v)" + LB + "v=String(v||'').trim();if(!v)" + LB + "toast('Pehle kuch likho!');return;" + RB + "const a=pxLoad(k);a.unshift(v);pxSave(k,a);renderLists();toast('Save ho gaya!');" + RB + "\n"
   js += "function delItem(k,idx)" + LB + "const a=pxLoad(k);a.splice(idx,1);pxSave(k,a);renderLists();toast('Delete ho gaya');" + RB + "\n"
   js += "function clearList(k)" + LB + "pxSave(k,[]);renderLists();toast('List clear ho gayi');" + RB + "\n"
   js += "function renderLists()" + LB + "LKEYS.forEach(k=>" + LB + "const box=document.getElementById('pxl_'+k);const cnt=document.getElementById('pxc_'+k);if(!box)return;const a=pxLoad(k);if(cnt)cnt.textContent=a.length;box.innerHTML=a.length?a.map((it,ix)=>'<div class=\"lrow\"><span>'+it.replace(/</g,'&lt;')+'</span><button class=\"xbtn\" onclick=\"delItem(\\''+k+'\\','+ix+')\">X</button></div>').join(''):'<div class=\"empty\">Abhi kuch nahi hai...</div>';" + RB + ");" + RB + "\n"
-  js += "const PX_CV=" + LB + RB + ";\n"
   js += "function pxCvClr(id,c)" + LB + "if(PX_CV[id])PX_CV[id].color=c;" + RB + "\n"
-  js += "function pxCanvas(id)" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return null;const ctx=el.getContext('2d');return " + LB
-  js += "el,ctx,"
-  js += "clear()" + LB + "ctx.fillStyle='#0b1222';ctx.fillRect(0,0,el.width,el.height);" + RB + ","
-  js += "rect(x,y,w,h,c)" + LB + "ctx.fillStyle=c||'#38bdf8';ctx.fillRect(x,y,w,h);" + RB + ","
-  js += "circle(x,y,r,c)" + LB + "ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c||'#f43f5e';ctx.fill();" + RB + ","
-  js += "line(x1,y1,x2,y2,c,w)" + LB + "ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=c||'#facc15';ctx.lineWidth=w||3;ctx.stroke();" + RB + ","
-  js += "text(t,x,y,c)" + LB + "ctx.fillStyle=c||'#ffffff';ctx.font='bold 20px system-ui';ctx.fillText(t,x,y);" + RB
-  js += RB + ";" + RB + "\n"
-  js += "CKEYS.forEach(id=>" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return;const ctx=el.getContext('2d');ctx.fillStyle='#0b1222';ctx.fillRect(0,0,el.width,el.height);const st=" + LB + "down:false,color:'#38bdf8'" + RB + ";PX_CV[id]=st;const pos=e=>" + LB + "const r=el.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return " + LB + "x:(t.clientX-r.left)*(el.width/r.width),y:(t.clientY-r.top)*(el.height/r.height)" + RB + ";" + RB + ";const start=e=>" + LB + "e.preventDefault();st.down=true;const p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);" + RB + ";const move=e=>" + LB + "if(!st.down)return;e.preventDefault();const p=pos(e);ctx.lineTo(p.x,p.y);ctx.strokeStyle=st.color;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke();" + RB + ";const end=()=>" + LB + "st.down=false;" + RB + ";el.addEventListener('mousedown',start);el.addEventListener('mousemove',move);window.addEventListener('mouseup',end);el.addEventListener('touchstart',start," + LB + "passive:false" + RB + ");el.addEventListener('touchmove',move," + LB + "passive:false" + RB + ");el.addEventListener('touchend',end);" + RB + ");\n"
+  js += "function pxCanvas(id)" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return null;const ctx=el.getContext('2d');return " + LB + "el,ctx,clear()" + LB + "ctx.fillStyle='#0b1222';ctx.fillRect(0,0,el.width,el.height);" + RB + ",rect(x,y,w,h,c)" + LB + "ctx.fillStyle=c||'#38bdf8';ctx.fillRect(x,y,w,h);" + RB + ",circle(x,y,r,c)" + LB + "ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=c||'#f43f5e';ctx.fill();" + RB + ",text(t,x,y,c)" + LB + "ctx.fillStyle=c||'#fff';ctx.font='bold 20px system-ui';ctx.fillText(t,x,y);" + RB + RB + ";" + RB + "\n"
+  js += "CKEYS.forEach(id=>" + LB + "const el=document.getElementById('pxc_'+id);if(!el)return;const ctx=el.getContext('2d');ctx.fillStyle='#0b1222';ctx.fillRect(0,0,el.width,el.height);const st=" + LB + "down:false,color:'#38bdf8'" + RB + ";PX_CV[id]=st;const pos=e=>" + LB + "const r=el.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return " + LB + "x:(t.clientX-r.left)*(el.width/r.width),y:(t.clientY-r.top)*(el.height/r.height)" + RB + ";" + RB + ";const stf=e=>" + LB + "e.preventDefault();st.down=true;const p=pos(e);ctx.beginPath();ctx.moveTo(p.x,p.y);" + RB + ";const mvf=e=>" + LB + "if(!st.down)return;e.preventDefault();const p=pos(e);ctx.lineTo(p.x,p.y);ctx.strokeStyle=st.color;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke();" + RB + ";const enf=()=>" + LB + "st.down=false;" + RB + ";el.addEventListener('mousedown',stf);el.addEventListener('mousemove',mvf);window.addEventListener('mouseup',enf);el.addEventListener('touchstart',stf," + LB + "passive:false" + RB + ");el.addEventListener('touchmove',mvf," + LB + "passive:false" + RB + ");el.addEventListener('touchend',enf);" + RB + ");\n"
   js += "TKEYS.forEach(id=>" + LB + "const e=document.getElementById('px_'+id);try" + LB + "if(e)e.checked=localStorage.getItem(APP_ID+'_t_'+id)==='1';" + RB + "catch(err)" + LB + RB + RB + ");renderLists();\n"
   let bi = 0
   let ii = 0
@@ -1925,40 +2217,37 @@ fn compileApp(src)
       ii += 1
     js += btns[bi] + ";" + RB + "\n"
     bi += 1
-  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,user-scalable=no'>"
-  h += "<meta name='theme-color' content='#2563eb'><title>" + mvEsc(title) + "</title><style>"
+  js += customJs
+  let h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1,user-scalable=no'><meta name='theme-color' content='" + accent + "'><title>" + mvEsc(title) + "</title><style>"
   h += "*" + LB + "box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent" + RB
   h += "body" + LB + "margin:0;background:" + bg + ";color:" + fg + ";padding-bottom:76px;max-width:520px;margin-inline:auto;min-height:100vh" + RB
-  h += ".appbar" + LB + "position:sticky;top:0;z-index:10;background:linear-gradient(135deg,#2563eb,#4f46e5);color:#fff;padding:16px 18px;box-shadow:0 4px 16px #0004" + RB
+  h += ".appbar" + LB + "position:sticky;top:0;z-index:10;background:linear-gradient(135deg," + accent + ",#4f46e5);color:#fff;padding:16px 18px;box-shadow:0 4px 16px #0004" + RB
   h += ".appbar h1" + LB + "margin:0;font-size:20px" + RB + ".appbar small" + LB + "opacity:.82;font-size:12px" + RB
   h += ".pbar" + LB + "font-size:11px;padding:6px 18px;background:" + cbg + ";border-bottom:1px solid " + brd + ";opacity:.8" + RB
   h += ".scr" + LB + "display:none;padding:16px" + RB + ".scr.active" + LB + "display:block" + RB
   h += ".stitle" + LB + "margin:4px 0 12px;font-size:20px" + RB + ".stxt" + LB + "opacity:.85;line-height:1.5" + RB
-  h += ".inp" + LB + "width:100%;padding:13px 14px;margin:8px 0;border-radius:14px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:16px" + RB
-  h += ".btn" + LB + "width:100%;padding:13px 16px;margin:6px 0;border:0;border-radius:14px;background:#2563eb;color:#fff;font-weight:700;font-size:15px;cursor:pointer" + RB
-  h += ".btn:active" + LB + "transform:scale(.98);opacity:.9" + RB
-  h += ".card" + LB + "background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:15px;margin:10px 0" + RB + ".card h3" + LB + "margin:0 0 6px;font-size:16px" + RB + ".card p" + LB + "margin:0;opacity:.82;font-size:14px" + RB
+  h += ".row" + LB + "display:flex;gap:8px;align-items:center;margin:8px 0" + RB + ".row>*" + LB + "flex:1" + RB
+  h += ".grid2" + LB + "display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0" + RB
+  h += ".badge" + LB + "display:inline-block;background:" + accent + "22;color:#38bdf8;font-size:11px;font-weight:800;padding:4px 10px;border-radius:99px;margin-bottom:8px" + RB
+  h += ".divd" + LB + "border:0;border-top:1px solid " + brd + ";margin:14px 0" + RB
+  h += ".pwrap" + LB + "background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:12px 14px;margin:8px 0" + RB
+  h += ".plbl" + LB + "display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px" + RB
+  h += ".pbar2" + LB + "height:8px;background:#0f172a;border-radius:99px;overflow:hidden" + RB + ".pbar2>div" + LB + "height:100%;background:" + accent + ";border-radius:99px" + RB
+  h += ".inp" + LB + "width:100%;padding:13px 14px;margin:8px 0;border-radius:14px;border:1px solid " + brd + ";background:" + cbg + ";color:" + fg + ";font-size:16px" + RB + ".ta" + LB + "min-height:86px;resize:vertical" + RB
+  h += ".btn" + LB + "width:100%;padding:13px 14px;margin:6px 0;border:0;border-radius:14px;background:" + accent + ";color:#fff;font-weight:700;font-size:15px;cursor:pointer" + RB
+  h += ".card" + LB + "background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:15px;margin:8px 0" + RB + ".card h3" + LB + "margin:0 0 6px;font-size:16px" + RB + ".card p" + LB + "margin:0;opacity:.82;font-size:14px" + RB
   h += ".stat" + LB + "display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:13px 15px;margin:8px 0" + RB + ".stat strong" + LB + "color:#38bdf8;font-size:18px" + RB
-  h += ".tog" + LB + "display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:14px 15px;margin:10px 0" + RB + ".tog input" + LB + "width:22px;height:22px;accent-color:#2563eb" + RB
-  h += ".media" + LB + "margin:10px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;overflow:hidden" + RB
-  h += ".media img,.media video" + LB + "display:block;width:100%;height:auto;max-height:280px;object-fit:cover" + RB
-  h += ".media figcaption,.mcap" + LB + "padding:9px 12px;font-size:13px;opacity:.82" + RB
-  h += ".aud" + LB + "width:100%;margin-top:8px" + RB
-  h += ".cvwrap" + LB + "margin:10px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:10px" + RB
-  h += ".cv" + LB + "width:100%;display:block;border-radius:12px;touch-action:none;border:1px solid " + brd + RB
-  h += ".cvbar" + LB + "display:flex;gap:8px;align-items:center;margin-top:10px" + RB
-  h += ".csw" + LB + "width:28px;height:28px;border-radius:99px;border:2px solid #fff5;cursor:pointer" + RB
-  h += ".cvbtn" + LB + "margin-left:auto;border:0;background:#334155;color:#fff;padding:7px 14px;border-radius:10px;font-weight:700;cursor:pointer" + RB
-  h += ".lwrap" + LB + "margin-top:14px;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:12px" + RB
-  h += ".lhead" + LB + "display:flex;justify-content:space-between;font-size:13px;font-weight:700;text-transform:uppercase;opacity:.75;margin-bottom:8px" + RB
-  h += ".lrow" + LB + "display:flex;justify-content:space-between;align-items:center;padding:10px 8px;border-top:1px solid " + brd + ";gap:8px;word-break:break-word" + RB
-  h += ".xbtn" + LB + "border:0;background:#ef4444;color:#fff;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer" + RB + ".empty" + LB + "opacity:.55;font-size:14px;padding:8px 4px" + RB
+  h += ".tog" + LB + "display:flex;justify-content:space-between;align-items:center;background:" + cbg + ";border:1px solid " + brd + ";border-radius:14px;padding:14px 15px;margin:10px 0" + RB + ".tog input" + LB + "width:22px;height:22px;accent-color:" + accent + RB
+  h += ".media" + LB + "margin:10px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;overflow:hidden" + RB + ".media img,.media video" + LB + "display:block;width:100%;max-height:280px;object-fit:cover" + RB + ".media figcaption,.mcap" + LB + "padding:9px 12px;font-size:13px;opacity:.82" + RB + ".aud" + LB + "width:100%;margin-top:8px" + RB
+  h += ".cvwrap" + LB + "margin:10px 0;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:10px" + RB + ".cv" + LB + "width:100%;display:block;border-radius:12px;touch-action:none;border:1px solid " + brd + RB
+  h += ".cvbar" + LB + "display:flex;gap:8px;align-items:center;margin-top:10px" + RB + ".csw" + LB + "width:28px;height:28px;border-radius:99px;border:2px solid #fff5;cursor:pointer" + RB + ".cvbtn" + LB + "margin-left:auto;border:0;background:#334155;color:#fff;padding:7px 14px;border-radius:10px;font-weight:700;cursor:pointer" + RB
+  h += ".lwrap" + LB + "margin-top:14px;background:" + cbg + ";border:1px solid " + brd + ";border-radius:16px;padding:12px" + RB + ".lhead" + LB + "display:flex;justify-content:space-between;font-size:13px;font-weight:700;text-transform:uppercase;opacity:.75;margin-bottom:8px" + RB
+  h += ".lrow" + LB + "display:flex;justify-content:space-between;align-items:center;padding:10px 8px;border-top:1px solid " + brd + ";gap:8px;word-break:break-word" + RB + ".xbtn" + LB + "border:0;background:#ef4444;color:#fff;border-radius:8px;padding:5px 10px;font-weight:700;cursor:pointer" + RB + ".empty" + LB + "opacity:.55;font-size:14px;padding:8px 4px" + RB
   h += ".bnav" + LB + "position:fixed;left:50%;bottom:0;transform:translateX(-50%);width:100%;max-width:520px;display:flex;background:" + cbg + ";border-top:1px solid " + brd + ";padding:6px" + RB
-  h += ".tab" + LB + "flex:1;padding:11px 6px;border:0;background:transparent;color:" + fg + ";opacity:.65;font-weight:700;border-radius:12px;cursor:pointer" + RB + ".tab.active" + LB + "opacity:1;background:#2563eb22;color:#3b82f6" + RB
-  h += ".toast" + LB + "position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:20" + RB
-  h += ".toast.show" + LB + "opacity:1" + RB + "</style></head><body>"
-  h += "<header class='appbar'><h1>" + mvEsc(title) + "</h1><small>" + mvEsc(pkgId) + "</small></header>" + pBadge
-  h += scrBlocks + "<nav class='bnav'>" + navBtns + "</nav><div id='px-toast' class='toast'></div><script>" + js + "</script></body></html>"
+  h += ".tab" + LB + "flex:1;padding:11px 6px;border:0;background:transparent;color:" + fg + ";opacity:.65;font-weight:700;border-radius:12px;cursor:pointer" + RB + ".tab.active" + LB + "opacity:1;background:" + accent + "22;color:#38bdf8" + RB
+  h += ".toast" + LB + "position:fixed;left:50%;bottom:74px;transform:translateX(-50%);background:#10b981;color:#fff;padding:10px 18px;border-radius:99px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:20" + RB + ".toast.show" + LB + "opacity:1" + RB
+  h += customCss + "</style></head><body><header class='appbar'><h1>" + mvEsc(title) + "</h1><small>" + mvEsc(pkgId) + "</small></header>" + pBadge
+  h += scrBlocks + customView + "<nav class='bnav'>" + navBtns + "</nav><div id='px-toast' class='toast'></div><script>" + js + "</script></body></html>"
   return h
 
 # ==================== MULTIVERSE PHASE 4 (NEW + PACKAGES + DOCTOR) ====================
@@ -2104,6 +2393,7 @@ fn mvIsIdCh(c)
   return mvFind("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", c, 0) >= 0
 
 fn preprocessImports(src)
+  if mvFind(src, "use \"", 0) < 0: return src
   let lines = str.lines(src)
   let seen = []
   let out = ""
@@ -2764,17 +3054,47 @@ fn copyApkAssets(inFile, src, outDir)
     mvCopyAsset(inFile, ic, outDir + "/res/mipmap-hdpi/ic_launcher.png")
   return 0
 
+fn writeVectorIcons(outDir)
+  if sys.os() == "windows"
+    sys.run("mkdir \"" + outDir + "\\res\\drawable\" & mkdir \"" + outDir + "\\res\\mipmap-anydpi-v26\"")
+  else
+    sys.run("mkdir -p \"" + outDir + "/res/drawable\" \"" + outDir + "/res/mipmap-anydpi-v26\"")
+  let bg = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+  bg += "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n"
+  bg += "  <path android:fillColor=\"#0B1120\" android:pathData=\"M0,0h108v108h-108z\"/>\n"
+  bg += "  <path android:fillColor=\"#1D4ED8\" android:pathData=\"M0,0L108,0L108,56L0,90Z\"/>\n"
+  bg += "  <path android:fillColor=\"#2563EB\" android:pathData=\"M0,0L108,0L108,34L0,62Z\"/>\n"
+  bg += "</vector>\n"
+  let fg = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+  fg += "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n"
+  fg += "  <path android:fillColor=\"#38BDF8\" android:pathData=\"M26,32h18c9,0 14,5 14,13c0,8 -5,13 -14,13h-10v18h-8V32zM34,51h10c4,0 6,-2 6,-6c0,-4 -2,-6 -6,-6h-10v12z\"/>\n"
+  fg += "  <path android:fillColor=\"#FACC15\" android:pathData=\"M57,32h9l8,15l8,-15h9l-12,21l13,23h-9l-9,-16l-9,16h-9l13,-23L57,32z\"/>\n"
+  fg += "</vector>\n"
+  let ad = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+  ad += "<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n"
+  ad += "  <background android:drawable=\"@drawable/ic_px_bg\"/>\n"
+  ad += "  <foreground android:drawable=\"@drawable/ic_px_fg\"/>\n"
+  ad += "</adaptive-icon>\n"
+  file.write(outDir + "/res/drawable/ic_px_bg.xml", bg)
+  file.write(outDir + "/res/drawable/ic_px_fg.xml", fg)
+  file.write(outDir + "/res/mipmap-anydpi-v26/ic_launcher.xml", ad)
+  return 0
+
 fn compileApkActivity(src)
   let LB = "{"
   let RB = "}"
   let lines = str.lines(src)
   let pkgId = "com.rk.pxapp"
+  let isIde = false
   let i = 0
   let tr = ""
   while i < len(lines)
     tr = mvTrim(lines[i])
     if startsWith(tr, "app ")
       pkgId = mvProp(tr, "id", pkgId)
+      if mvProp(tr, "mode", "") == "ide": isIde = true
+    elif startsWith(tr, "allow ") and mvFind(tr, "compiler", 0) >= 0
+      isIde = true
     i += 1
   let j = "package " + pkgId + ";\n"
   j += "import android.app.Activity;\n"
@@ -2791,34 +3111,196 @@ fn compileApkActivity(src)
   j += "import android.webkit.WebView;\n"
   j += "import android.webkit.WebViewClient;\n"
   j += "import android.widget.Toast;\n"
-  j += "import java.io.InputStream;\n\n"
+  j += "import java.io.*;\n"
+  j += "import java.util.*;\n"
+  j += "import org.json.JSONArray;\n"
+  j += "import org.json.JSONObject;\n\n"
   j += "public class MainActivity extends Activity " + LB + "\n"
   j += "  private WebView wv;\n"
-  j += "  public class PXBridge " + LB + "\n"
-  j += "    @JavascriptInterface\n"
-  j += "    public void toast(final String msg) " + LB + "\n"
-  j += "      runOnUiThread(new Runnable() " + LB + " public void run() " + LB + " Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show(); " + RB + " " + RB + ");\n"
-  j += "    " + RB + "\n"
-  j += "    @JavascriptInterface\n"
-  j += "    public void vibrate(int ms) " + LB + "\n"
-  j += "      try " + LB + " Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE); if (v != null && v.hasVibrator()) v.vibrate((long) ms); " + RB + " catch (Exception ignored) " + LB + RB + "\n"
-  j += "    " + RB + "\n"
-  j += "    @JavascriptInterface\n"
-  j += "    public void share(final String text) " + LB + "\n"
-  j += "      runOnUiThread(new Runnable() " + LB + " public void run() " + LB + " Intent it = new Intent(Intent.ACTION_SEND); it.setType(\"text/plain\"); it.putExtra(Intent.EXTRA_TEXT, text); startActivity(Intent.createChooser(it, \"Share\")); " + RB + " " + RB + ");\n"
-  j += "    " + RB + "\n"
-  j += "    @JavascriptInterface\n"
-  j += "    public int battery() " + LB + "\n"
-  j += "      try " + LB + " BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE); if (bm != null) return bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); " + RB + " catch (Exception ignored) " + LB + RB + " return -1;\n"
-  j += "    " + RB + "\n"
-  j += "    @JavascriptInterface\n"
-  j += "    public String deviceInfo() " + LB + "\n"
-  j += "      return Build.MANUFACTURER + \" \" + Build.MODEL + \" (Android \" + Build.VERSION.RELEASE + \")\";\n"
-  j += "    " + RB + "\n"
+  j += "  private File wsDir;\n"
+  j += "  private String readUtf8(File f) throws Exception " + LB + "\n"
+  j += "    FileInputStream fis = new FileInputStream(f);\n"
+  j += "    ByteArrayOutputStream bos = new ByteArrayOutputStream();\n"
+  j += "    byte[] buf = new byte[8192]; int r;\n"
+  j += "    while ((r = fis.read(buf)) > 0) bos.write(buf, 0, r);\n"
+  j += "    fis.close(); return bos.toString(\"UTF-8\");\n"
   j += "  " + RB + "\n"
-  j += "  @Override\n"
-  j += "  protected void onCreate(Bundle b) " + LB + "\n"
+  j += "  private void writeUtf8(File f, String data) throws Exception " + LB + "\n"
+  j += "    if (f.getParentFile() != null) f.getParentFile().mkdirs();\n"
+  j += "    FileOutputStream fos = new FileOutputStream(f);\n"
+  j += "    fos.write(data.getBytes(\"UTF-8\")); fos.close();\n"
+  j += "  " + RB + "\n"
+  j += "  private void loadStudio() " + LB + "\n"
+  j += "    try " + LB + "\n"
+  j += "      File live = new File(getFilesDir(), \"studio_live.html\");\n"
+  j += "      String html;\n"
+  j += "      if (live.exists() && live.length() > 100) html = readUtf8(live);\n"
+  j += "      else " + LB + "\n"
+  j += "        InputStream is = getAssets().open(\"index.html\");\n"
+  j += "        ByteArrayOutputStream bos = new ByteArrayOutputStream();\n"
+  j += "        byte[] buf = new byte[8192]; int r;\n"
+  j += "        while ((r = is.read(buf)) > 0) bos.write(buf, 0, r);\n"
+  j += "        is.close(); html = bos.toString(\"UTF-8\");\n"
+  j += "      " + RB + "\n"
+  j += "      wv.loadDataWithBaseURL(\"file:///android_asset/\", html, \"text/html\", \"utf-8\", null);\n"
+  j += "    " + RB + " catch (Exception e) " + LB + " wv.loadUrl(\"file:///android_asset/index.html\"); " + RB + "\n"
+  j += "  " + RB + "\n"
+  j += "  private void unpackWorkspace() " + LB + "\n"
+  j += "    wsDir = new File(getFilesDir(), \"workspace\"); wsDir.mkdirs();\n"
+  j += "    try " + LB + "\n"
+  j += "      InputStream is = getAssets().open(\"workspace.manifest\");\n"
+  j += "      BufferedReader br = new BufferedReader(new InputStreamReader(is, \"UTF-8\"));\n"
+  j += "      String rel;\n"
+  j += "      while ((rel = br.readLine()) != null) " + LB + "\n"
+  j += "        rel = rel.trim(); if (rel.length() == 0) continue;\n"
+  j += "        File dst = new File(wsDir, rel);\n"
+  j += "        if (!dst.exists()) " + LB + "\n"
+  j += "          if (dst.getParentFile() != null) dst.getParentFile().mkdirs();\n"
+  j += "          InputStream ain = getAssets().open(\"workspace/\" + rel);\n"
+  j += "          FileOutputStream fout = new FileOutputStream(dst);\n"
+  j += "          byte[] b = new byte[8192]; int r;\n"
+  j += "          while ((r = ain.read(b)) > 0) fout.write(b, 0, r);\n"
+  j += "          ain.close(); fout.close();\n"
+  j += "        " + RB + "\n"
+  j += "      " + RB + "\n"
+  j += "      br.close();\n"
+  j += "    " + RB + " catch (Exception ignored) " + LB + RB + "\n"
+  j += "  " + RB + "\n"
+  j += "  private String[] execPxc(List<String> args, boolean useSelf) " + LB + "\n"
+  j += "    try " + LB + "\n"
+  j += "      File bin = new File(getApplicationInfo().nativeLibraryDir, \"libpxc.so\");\n"
+  j += "      if (!bin.exists()) return new String[]" + LB + "\"1\", \"[ERROR] libpxc.so missing in APK\"" + RB + ";\n"
+  j += "      List<String> cmd = new ArrayList<String>();\n"
+  j += "      cmd.add(bin.getAbsolutePath());\n"
+  j += "      File selfPxb = new File(getFilesDir(), \"pxc_self.pxb\");\n"
+  j += "      if (useSelf && selfPxb.exists() && selfPxb.length() > 1000) " + LB + "\n"
+  j += "        cmd.add(\"runb\"); cmd.add(selfPxb.getAbsolutePath());\n"
+  j += "      " + RB + "\n"
+  j += "      cmd.addAll(args);\n"
+  j += "      ProcessBuilder pb = new ProcessBuilder(cmd);\n"
+  j += "      pb.directory(wsDir);\n"
+  j += "      pb.environment().put(\"HOME\", getFilesDir().getAbsolutePath());\n"
+  j += "      pb.redirectErrorStream(true);\n"
+  j += "      Process p = pb.start();\n"
+  j += "      BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), \"UTF-8\"));\n"
+  j += "      StringBuilder sb = new StringBuilder(); String ln;\n"
+  j += "      while ((ln = br.readLine()) != null) sb.append(ln).append(\"\\n\");\n"
+  j += "      int rc = p.waitFor();\n"
+  j += "      return new String[]" + LB + "String.valueOf(rc), sb.toString()" + RB + ";\n"
+  j += "    " + RB + " catch (Exception e) " + LB + " return new String[]" + LB + "\"1\", \"[ERROR] \" + e.toString()" + RB + "; " + RB + "\n"
+  j += "  " + RB + "\n"
+  j += "  public class PXBridge " + LB + "\n"
+  j += "    @JavascriptInterface public void toast(final String msg) " + LB + " runOnUiThread(new Runnable() " + LB + " public void run() " + LB + " Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show(); " + RB + " " + RB + "); " + RB + "\n"
+  j += "    @JavascriptInterface public void vibrate(int ms) " + LB + " try " + LB + " Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE); if (v != null && v.hasVibrator()) v.vibrate((long) ms); " + RB + " catch (Exception ignored) " + LB + RB + " " + RB + "\n"
+  j += "    @JavascriptInterface public void share(final String text) " + LB + " runOnUiThread(new Runnable() " + LB + " public void run() " + LB + " Intent it = new Intent(Intent.ACTION_SEND); it.setType(\"text/plain\"); it.putExtra(Intent.EXTRA_TEXT, text); startActivity(Intent.createChooser(it, \"Share\")); " + RB + " " + RB + "); " + RB + "\n"
+  j += "    @JavascriptInterface public int battery() " + LB + " try " + LB + " BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE); if (bm != null) return bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY); " + RB + " catch (Exception ignored) " + LB + RB + " return -1; " + RB + "\n"
+  j += "    @JavascriptInterface public String deviceInfo() " + LB + " return Build.MANUFACTURER + \" \" + Build.MODEL + \" (Android \" + Build.VERSION.RELEASE + \")\"; " + RB + "\n"
+  j += "  " + RB + "\n"
+  if isIde
+    j += "  public class PXIde " + LB + "\n"
+    j += "    private File safeFile(String rel) " + LB + "\n"
+    j += "      if (rel == null) rel = \"\";\n"
+    j += "      rel = rel.replace(\"..\", \"\");\n"
+    j += "      while (rel.startsWith(\"/\")) rel = rel.substring(1);\n"
+    j += "      return new File(wsDir, rel);\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public String listFiles(String rel) " + LB + "\n"
+    j += "      try " + LB + "\n"
+    j += "        File dir = safeFile(rel); File[] fs = dir.listFiles();\n"
+    j += "        JSONArray arr = new JSONArray();\n"
+    j += "        if (fs != null) " + LB + "\n"
+    j += "          Arrays.sort(fs, new Comparator<File>() " + LB + " public int compare(File a, File b) " + LB + " if (a.isDirectory() != b.isDirectory()) return a.isDirectory() ? -1 : 1; return a.getName().compareToIgnoreCase(b.getName()); " + RB + " " + RB + ");\n"
+    j += "          for (File f : fs) " + LB + "\n"
+    j += "            JSONObject o = new JSONObject();\n"
+    j += "            o.put(\"name\", f.getName());\n"
+    j += "            o.put(\"path\", (rel == null || rel.length() == 0) ? f.getName() : (rel + \"/\" + f.getName()));\n"
+    j += "            o.put(\"dir\", f.isDirectory());\n"
+    j += "            o.put(\"size\", f.length());\n"
+    j += "            arr.put(o);\n"
+    j += "          " + RB + "\n"
+    j += "        " + RB + "\n"
+    j += "        return arr.toString();\n"
+    j += "      " + RB + " catch (Exception e) " + LB + " return \"[]\"; " + RB + "\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public String readFile(String rel) " + LB + "\n"
+    j += "      try " + LB + " return readUtf8(safeFile(rel)); " + RB + " catch (Exception e) " + LB + " return \"\"; " + RB + "\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public String writeFile(String rel, String data) " + LB + "\n"
+    j += "      try " + LB + " writeUtf8(safeFile(rel), data); return \"OK\"; " + RB + " catch (Exception e) " + LB + " return \"ERR: \" + e.getMessage(); " + RB + "\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public String deleteFile(String rel) " + LB + "\n"
+    j += "      try " + LB + " File f = safeFile(rel); return f.delete() ? \"OK\" : \"ERR\"; " + RB + " catch (Exception e) " + LB + " return \"ERR\"; " + RB + "\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public String runCmd(String argLine) " + LB + "\n"
+    j += "      List<String> args = new ArrayList<String>();\n"
+    j += "      StringBuilder cur = new StringBuilder(); boolean q = false;\n"
+    j += "      for (int k = 0; k < argLine.length(); k++) " + LB + "\n"
+    j += "        char c = argLine.charAt(k);\n"
+    j += "        if (c == '\"') q = !q;\n"
+    j += "        else if (c == ' ' && !q) " + LB + " if (cur.length() > 0) " + LB + " args.add(cur.toString()); cur.setLength(0); " + RB + " " + RB + "\n"
+    j += "        else cur.append(c);\n"
+    j += "      " + RB + "\n"
+    j += "      if (cur.length() > 0) args.add(cur.toString());\n"
+    j += "      if (args.size() > 0 && args.get(0).equals(\"pxc\")) args.remove(0);\n"
+    j += "      if (args.size() == 0) args.add(\"doctor\");\n"
+    j += "      if (args.get(0).equals(\"upgrade\")) return selfUpgrade();\n"
+    j += "      String[] res = execPxc(args, true);\n"
+    j += "      return res[1];\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public String runFile(String rel) " + LB + "\n"
+    j += "      try " + LB + "\n"
+    j += "        File f = safeFile(rel); JSONObject o = new JSONObject();\n"
+    j += "        if (!f.exists()) " + LB + " o.put(\"mode\", \"console\"); o.put(\"log\", \"[ERROR] File not found: \" + rel); return o.toString(); " + RB + "\n"
+    j += "        String code = readUtf8(f);\n"
+    j += "        String first = \"\";\n"
+    j += "        for (String ln : code.split(\"\\n\")) " + LB + " String t = ln.trim(); if (t.length() > 0 && !t.startsWith(\"#\") && !t.startsWith(\"//\")) " + LB + " first = t; break; " + RB + " " + RB + "\n"
+    j += "        if (first.startsWith(\"app \") || first.startsWith(\"web \") || first.startsWith(\"game \")) " + LB + "\n"
+    j += "          File outH = new File(getFilesDir(), \"preview_out.html\");\n"
+    j += "          String[] res = execPxc(Arrays.asList(\"build\", f.getAbsolutePath(), outH.getAbsolutePath()), true);\n"
+    j += "          o.put(\"mode\", \"preview\"); o.put(\"log\", res[1]);\n"
+    j += "          o.put(\"html\", outH.exists() ? readUtf8(outH) : \"<pre>Build failed</pre>\");\n"
+    j += "        " + RB + " else " + LB + "\n"
+    j += "          String[] res = execPxc(Arrays.asList(\"run\", f.getAbsolutePath()), true);\n"
+    j += "          o.put(\"mode\", \"console\"); o.put(\"log\", res[1]);\n"
+    j += "        " + RB + "\n"
+    j += "        return o.toString();\n"
+    j += "      " + RB + " catch (Exception e) " + LB + " return \"{\\\"mode\\\":\\\"console\\\",\\\"log\\\":\\\"[ERR] \" + e.getMessage() + \"\\\"}\"; " + RB + "\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public String selfUpgrade() " + LB + "\n"
+    j += "      StringBuilder log = new StringBuilder();\n"
+    j += "      try " + LB + "\n"
+    j += "        File comp = new File(wsDir, \"compiler/pxc.px\");\n"
+    j += "        File studio = new File(wsDir, \"studio/px_studio.px\");\n"
+    j += "        File nextPxb = new File(getFilesDir(), \"pxc_next.pxb\");\n"
+    j += "        File selfPxb = new File(getFilesDir(), \"pxc_self.pxb\");\n"
+    j += "        File liveHtml = new File(getFilesDir(), \"studio_live.html\");\n"
+    j += "        log.append(\"[1/3] Self-compiling compiler/pxc.px...\\n\");\n"
+    j += "        String[] r1 = execPxc(Arrays.asList(\"pxb\", comp.getAbsolutePath(), nextPxb.getAbsolutePath()), false);\n"
+    j += "        log.append(r1[1]);\n"
+    j += "        if (!\"0\".equals(r1[0]) || !nextPxb.exists()) " + LB + " log.append(\"[FAIL] Compile failed, purana compiler safe hai.\\n\"); return log.toString(); " + RB + "\n"
+    j += "        log.append(\"[2/3] Verifying new compiler...\\n\");\n"
+    j += "        String[] r2 = execPxc(Arrays.asList(\"runb\", nextPxb.getAbsolutePath(), \"version\"), false);\n"
+    j += "        log.append(r2[1]);\n"
+    j += "        if (!\"0\".equals(r2[0])) " + LB + " nextPxb.delete(); log.append(\"[FAIL] Verify failed.\\n\"); return log.toString(); " + RB + "\n"
+    j += "        if (selfPxb.exists()) selfPxb.delete();\n"
+    j += "        nextPxb.renameTo(selfPxb);\n"
+    j += "        log.append(\"[OK] Embedded PX Compiler upgraded!\\n\");\n"
+    j += "        if (studio.exists()) " + LB + "\n"
+    j += "          log.append(\"[3/3] Rebuilding Studio IDE from studio/px_studio.px...\\n\");\n"
+    j += "          String[] r3 = execPxc(Arrays.asList(\"app\", studio.getAbsolutePath(), liveHtml.getAbsolutePath()), true);\n"
+    j += "          log.append(r3[1]);\n"
+    j += "          if (\"0\".equals(r3[0]) && liveHtml.exists()) log.append(\"[DONE] IDE & Compiler both self-upgraded! Tap Reload.\\n\");\n"
+    j += "        " + RB + "\n"
+    j += "      " + RB + " catch (Exception e) " + LB + " log.append(\"[ERR] \" + e.toString()); " + RB + "\n"
+    j += "      return log.toString();\n"
+    j += "    " + RB + "\n"
+    j += "    @JavascriptInterface public void reloadIde() " + LB + "\n"
+    j += "      runOnUiThread(new Runnable() " + LB + " public void run() " + LB + " loadStudio(); " + RB + " " + RB + ");\n"
+    j += "    " + RB + "\n"
+    j += "  " + RB + "\n"
+  j += "  @Override protected void onCreate(Bundle b) " + LB + "\n"
   j += "    super.onCreate(b);\n"
+  j += "    unpackWorkspace();\n"
   j += "    wv = new WebView(this);\n"
   j += "    wv.setBackgroundColor(Color.parseColor(\"#090d16\"));\n"
   j += "    WebSettings s = wv.getSettings();\n"
@@ -2830,40 +3312,100 @@ fn compileApkActivity(src)
   j += "    wv.setWebViewClient(new WebViewClient());\n"
   j += "    wv.setWebChromeClient(new WebChromeClient());\n"
   j += "    wv.addJavascriptInterface(new PXBridge(), \"PXAndroid\");\n"
-  j += "    try " + LB + "\n"
-  j += "      InputStream is = getAssets().open(\"index.html\");\n"
-  j += "      byte[] buf = new byte[is.available()];\n"
-  j += "      int off = 0;\n"
-  j += "      while (off < buf.length) " + LB + "\n"
-  j += "        int r = is.read(buf, off, buf.length - off);\n"
-  j += "        if (r <= 0) break;\n"
-  j += "        off += r;\n"
-  j += "      " + RB + "\n"
-  j += "      is.close();\n"
-  j += "      String html = new String(buf, 0, off, \"UTF-8\");\n"
-  j += "      wv.loadDataWithBaseURL(\"file:///android_asset/\", html, \"text/html\", \"utf-8\", null);\n"
-  j += "    " + RB + " catch (Exception e) " + LB + "\n"
-  j += "      wv.loadUrl(\"file:///android_asset/index.html\");\n"
-  j += "    " + RB + "\n"
+  if isIde: j += "    wv.addJavascriptInterface(new PXIde(), \"PXIde\");\n"
+  j += "    loadStudio();\n"
   j += "    setContentView(wv);\n"
   j += "  " + RB + "\n"
-  j += "  @Override\n"
-  j += "  public void onBackPressed() " + LB + "\n"
+  j += "  @Override public void onBackPressed() " + LB + "\n"
   j += "    if (wv != null && wv.canGoBack()) wv.goBack();\n"
   j += "    else super.onBackPressed();\n"
   j += "  " + RB + "\n"
   j += RB + "\n"
   return j
 
+# ==================== MULTIVERSE V2.6 (LIVE PREVIEW + AUTO-RELOAD) ====================
+
+fn launchLivePreview(inP, tgt, portStr)
+  let LB = "{"
+  let RB = "}"
+  let base = file.exists("/data/user/0/com.primx/files/home/pxc_self.pxb") ? "/data/user/0/com.primx/files/home/" : ""
+  let outH = base + ".px_live_out.html"
+  let srvP = base + ".px_live_srv.py"
+  let src = file.read(inP)
+  if tgt == "app": file.write(outH, compileApp(src))
+  elif tgt == "web": file.write(outH, compileWeb(src))
+  else: file.write(outH, compileGame(src))
+  let py = "import http.server, socketserver, os, sys, subprocess, mimetypes\n"
+  py += "SRC = os.path.abspath(sys.argv[1])\n"
+  py += "HTML = os.path.abspath(sys.argv[2])\n"
+  py += "PORT = int(sys.argv[3])\n"
+  py += "BASE = os.path.dirname(SRC)\n"
+  py += "ST = " + LB + "'mt': os.path.getmtime(SRC), 'v': 1" + RB + "\n"
+  py += "RJS = '<script>let _v=0;setInterval(async()=>" + LB + "try" + LB + "let t=await(await fetch(\"/__px_ver\")).text();if(_v&&t!==_v)location.reload();_v=t;" + RB + "catch(e)" + LB + RB + RB + ",900);</script>'\n"
+  py += "def rebuild():\n"
+  py += "  try:\n"
+  py += "    mt = os.path.getmtime(SRC)\n"
+  py += "    if mt != ST['mt']:\n"
+  py += "      ST['mt'] = mt\n"
+  py += "      subprocess.run(['pxc', 'build', SRC, HTML], stdout=subprocess.DEVNULL)\n"
+  py += "      ST['v'] += 1\n"
+  py += "      print('[PX Live] Reloaded:', os.path.basename(SRC), 'v' + str(ST['v']), flush=True)\n"
+  py += "  except Exception:\n"
+  py += "    pass\n"
+  py += "class H(http.server.BaseHTTPRequestHandler):\n"
+  py += "  def log_message(self, *a): pass\n"
+  py += "  def do_GET(self):\n"
+  py += "    p = self.path.split('?')[0]\n"
+  py += "    if p == '/__px_ver':\n"
+  py += "      rebuild()\n"
+  py += "      b = str(ST['v']).encode()\n"
+  py += "      self.send_response(200); self.send_header('Content-Type','text/plain'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return\n"
+  py += "    if p == '/' or p == '/index.html':\n"
+  py += "      rebuild()\n"
+  py += "      t = open(HTML, 'r', encoding='utf-8').read()\n"
+  py += "      t = t.replace('</body>', RJS + '</body>') if '</body>' in t else (t + RJS)\n"
+  py += "      b = t.encode('utf-8')\n"
+  py += "      self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return\n"
+  py += "    fp = os.path.join(BASE, p.lstrip('/'))\n"
+  py += "    if os.path.isfile(fp):\n"
+  py += "      ct = mimetypes.guess_type(fp)[0] or 'application/octet-stream'\n"
+  py += "      b = open(fp, 'rb').read()\n"
+  py += "      self.send_response(200); self.send_header('Content-Type',ct); self.send_header('Content-Length',str(len(b))); self.end_headers(); self.wfile.write(b); return\n"
+  py += "    self.send_response(404); self.end_headers()\n"
+  py += "class S(socketserver.TCPServer):\n"
+  py += "  allow_reuse_address = True\n"
+  py += "srv = None\n"
+  py += "for pt in range(PORT, PORT + 10):\n"
+  py += "  try:\n"
+  py += "    srv = S(('127.0.0.1', pt), H); PORT = pt; break\n"
+  py += "  except OSError:\n"
+  py += "    pass\n"
+  py += "if not srv: sys.exit(1)\n"
+  py += "url = 'http://127.0.0.1:' + str(PORT)\n"
+  py += "print('=== PX v2.6 Live Preview ===', flush=True)\n"
+  py += "print('File :', SRC, flush=True)\n"
+  py += "print('URL  :', url, flush=True)\n"
+  py += "print('Auto-Reload: ON (file save karte hi preview apne aap update hoga)', flush=True)\n"
+  py += "print('Stop : Ctrl+C', flush=True)\n"
+  py += "subprocess.Popen(['sh', '-c', 'am start -a android.intent.action.VIEW -d ' + url + ' >/dev/null 2>&1 || true'])\n"
+  py += "try:\n"
+  py += "  srv.serve_forever()\n"
+  py += "except KeyboardInterrupt:\n"
+  py += "  pass\n"
+  file.write(srvP, py)
+  sys.run("python3 \"" + srvP + "\" \"" + inP + "\" \"" + outH + "\" " + portStr)
+  return 0
+
 # ==================== CLI ENTRY ====================
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v2.4 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
+  print "pxc v2.7 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
   print "  pxc native   <file.px> [out]      Compile .px to C++ speed Native Machine Code (-O3)"
   print "  pxc new      <type> [file.px]     Create app / web / game / server / console"
   print "  pxc build    <file.px> [out]      Auto-build App / Web / Game / Server / PXB"
-  print "  pxc run      <file.px>            Compile & run .px natively (with use imports)"
+  print "  pxc run      <file.px> [port]     Run script OR launch Live Preview (App/Web/Game)"
+  print "  pxc upgrade  [compiler.px]        Self-compile & upgrade phone pxc compiler"
   print "  pxc apk      <file.px> [out_dir]  Generate real Android APK project"
   print "  pxc app      <file.px> [out.html] Build mobile app UI"
   print "  pxc manifest <file.px> [out.xml]  Generate AndroidManifest.xml"
@@ -2881,15 +3423,15 @@ if cmd == "" or cmd == "help" or cmd == "-h"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v2.4 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v2.7 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
   sys.exit(0)
 
 if cmd == "doctor"
   print "=== PX Multiverse Doctor ==="
-  print "Version : pxc v2.4 Multiverse Native"
+  print "Version : pxc v2.7 Multiverse Native"
   print "Platform: " + sys.os() + "/" + sys.arch()
   print "Engines : Native AOT (-O3 C11), PXB1 VM, App, Web, Game, Server, DB"
-  print "Tools   : native, apk, nserver, new, build, run, serve, install, pkgs"
+  print "Tools   : run/live, upgrade, native, apk, nserver, new, build, install, pkgs"
   print "Status  : READY"
   sys.exit(0)
 
@@ -2936,13 +3478,33 @@ if cmd == "pkgs"
   listPkgs()
   sys.exit(0)
 
-if cmd == "run"
+if cmd == "upgrade" or cmd == "self-upgrade"
+  let srcP = cli.arg(1, "/storage/emulated/0/px-lang/compiler/pxc.px")
+  if not file.exists(srcP)
+    print "[ERROR] Compiler source not found: " + srcP
+    sys.exit(1)
+  print "[1/2] Self-compiling " + srcP + "..."
+  sys.run("sh -c 'BIN="/data/user/0/com.primx/files/usr/bin"; if "$BIN/pxc-vm" pxb "" + srcP + "" "$HOME/pxc_next.pxb" && "$BIN/pxc-vm" runb "$HOME/pxc_next.pxb" version; then mv "$HOME/pxc_next.pxb" "$HOME/pxc_self.pxb"; echo "[2/2] Phone pxc self-upgraded!"; else rm -f "$HOME/pxc_next.pxb"; echo "[FAIL] Upgrade ruka, purana pxc safe hai."; exit 1; fi'")
+  sys.exit(0)
+
+if cmd == "run" or cmd == "live"
   let p = cli.arg(1, "")
+  let portStr = cli.arg(2, "8090")
   if p == "" or not file.exists(p)
     print "[ERROR] File not found: " + p
     sys.exit(1)
-  let bs = serializePxb(compileSource(preprocessImports(file.read(p))))
-  runDecoded(decodePxb(bs))
+  let src = file.read(p)
+  let tgt = detectTarget(src)
+  if tgt == "app" or tgt == "web" or tgt == "game"
+    launchLivePreview(p, tgt, portStr)
+  elif tgt == "server"
+    let outS = "px_srv.py"
+    file.write(outS, compileServer(src))
+    print "Launching PX Server from " + p + "..."
+    sys.run("python3 " + outS)
+  else
+    let bs = serializePxb(compileSource(preprocessImports(src)))
+    runDecoded(decodePxb(bs))
   sys.exit(0)
 
 if cmd == "runb"
@@ -2968,6 +3530,7 @@ if cmd == "apk"
   file.write(outDir + "/AndroidManifest.xml", compileManifest(src))
   file.write(outDir + "/assets/index.html", compileApp(src))
   file.write(outDir + "/src/MainActivity.java", compileApkActivity(src))
+  writeVectorIcons(outDir)
   copyApkAssets(inP, src, outDir)
   print "Built APK Project " + inP + " -> " + outDir + " (Manifest + MainActivity.java + Assets)"
   sys.exit(0)
