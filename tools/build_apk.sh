@@ -11,7 +11,12 @@ mkdir -p "$(dirname "$OUT_APK")"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 echo "[APK] build-tools=$(basename "$BT") platform=$(basename "$(dirname "$PJ")")"
-"$BT/aapt2" link -o "$WORK/unsigned.apk" -I "$PJ" --manifest "$PROJ/AndroidManifest.xml" -A "$PROJ/assets" --auto-add-overlay
+RES_ZIP=""
+if [ -d "$PROJ/res" ] && [ -n "$(find "$PROJ/res" -type f)" ]; then
+  "$BT/aapt2" compile --dir "$PROJ/res" -o "$WORK/res.zip"
+  RES_ZIP="$WORK/res.zip"
+fi
+"$BT/aapt2" link -o "$WORK/unsigned.apk" -I "$PJ" --manifest "$PROJ/AndroidManifest.xml" -A "$PROJ/assets" $RES_ZIP --auto-add-overlay
 mkdir -p "$WORK/cls" "$WORK/dex"
 javac -source 8 -target 8 -cp "$PJ" -d "$WORK/cls" "$PROJ/src/MainActivity.java"
 "$BT/d8" --lib "$PJ" --output "$WORK/dex" $(find "$WORK/cls" -name '*.class')
