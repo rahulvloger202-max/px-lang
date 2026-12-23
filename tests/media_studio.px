@@ -1,0 +1,26 @@
+app "PX Media Studio" id "com.rk.studio" theme "dark"
+icon "px_icon.png"
+allow internet, storage, vibrate
+use ui, db
+
+screen "Studio"
+  title "Multimedia & Bridge"
+  image "px_banner.png", "Local PNG Banner packed inside APK"
+  video "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4", "Sample HTML5 Video Player"
+  audio "https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3", "Sample Audio Player"
+  button "Vibrate Phone" -> device.vibrate(100)
+  button "Device & Battery Check" -> device.toast(device.info() + " | Battery: " + device.battery() + "%")
+  button "Share App" -> device.share("Built with PX Multiverse v2.4!")
+
+screen "Canvas"
+  title "2D Touch Canvas"
+  text "Ungli se draw karo ya buttons se shapes banao:"
+  canvas drawPad h 260
+  button "Draw PX Shapes" -> pxCanvas("drawPad").rect(24,24,120,70,"#2563eb"); pxCanvas("drawPad").circle(280,120,48,"#f43f5e"); pxCanvas("drawPad").text("PX v2.4!",160,220,"#facc15")
+  button "Clear Canvas" -> pxCanvas("drawPad").clear()
+
+screen "Notes"
+  title "Saved Notes"
+  input noteBox "Naya note likho..."
+  button "Save" -> addItem("studio_notes", noteBox)
+  list "studio_notes"
