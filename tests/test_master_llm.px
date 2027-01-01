@@ -1,0 +1,34 @@
+ai "PX Mini-LLM Transformer Proof"
+
+lao dimag
+lao tantra
+
+dikhao "=== 1. Scaled Dot-Product Self-Attention (Q, K, V) ==="
+rakh Q: tensor<f32> = dimag.andaza(4, 8, 1.0, 1)
+rakh K: tensor<f32> = dimag.andaza(4, 8, 1.0, 2)
+rakh V: tensor<f32> = dimag.andaza(4, 8, 1.0, 3)
+rakh attnOut = dimag.dhyan(Q, K, V, true)
+dikhao "Causal Attention Output Shape: " + shabd(dimag.aakar(attnOut))
+
+dikhao ""
+dikhao "=== 2. Offline Mini-LLM Transformer Training (Tokenizer + Multi-Head Attention + AdamW) ==="
+rakh corpus = "PX bhasha tez hai. PX AI train karti hai. PX khata database rakhti hai. PX seva server chalati hai. "
+
+rakh t0 = tantra.samay()
+rakh llm = dimag.bhashaJaal(corpus, 32, 4, 24, 0.02, 7)
+dikhao "Model Info: " + shabd(dimag.bhashaJaankari(llm))
+rakh loss = dimag.bhashaSikhao(llm, corpus, 120)
+rakh dt = tantra.samay() - t0
+dikhao "120 Transformer Steps Trained in " + shabd(dt) + " ms | Final Cross-Entropy Loss: " + shabd(loss)
+
+rakh out1 = dimag.likho(llm, "PX AI ", 26, 0.0)
+rakh out2 = dimag.likho(llm, "PX khata ", 26, 0.0)
+dikhao "Generated 1 -> " + out1
+dikhao "Generated 2 -> " + out2
+
+dikhao ""
+dikhao "=== 3. Binary .pxlm Save & Reload Check ==="
+rakh pxlmPath = "/storage/emulated/0/PX-lang/tests/tmp_mini.pxlm"
+dimag.bhashaBachao(llm, pxlmPath)
+rakh loaded = dimag.bhashaKholo(pxlmPath)
+dikhao "Reloaded Gen -> " + dimag.likho(loaded, "PX seva ", 24, 0.0)
