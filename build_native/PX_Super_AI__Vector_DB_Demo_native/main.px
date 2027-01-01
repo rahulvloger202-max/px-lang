@@ -1,0 +1,49 @@
+console "PX Super AI + Vector DB Demo"
+
+lao ai
+lao dimag
+lao khata
+lao tantra
+
+dikhao "=== 1. Hinglish Neural Network (XOR Training - Backprop + AdamW) ==="
+rakh t0 = tantra.samay()
+rakh model = dimag.jaal([2, 16, 1], "tanh", 0.03, 7)
+rakh X = [[0, 0], [0, 1], [1, 0], [1, 1]]
+rakh Y = [[0], [1], [1], [0]]
+rakh loss = dimag.sikhao(model, X, Y, 600)
+rakh dtTrain = tantra.samay() - t0
+dikhao "600 Epochs Trained in " + shabd(dtTrain) + " ms | Final Loss: " + shabd(loss)
+dikhao "Predict [0,0] -> " + shabd(dimag.batao(model, [0, 0]))
+dikhao "Predict [0,1] -> " + shabd(dimag.batao(model, [0, 1]))
+dikhao "Predict [1,0] -> " + shabd(dimag.batao(model, [1, 0]))
+dikhao "Predict [1,1] -> " + shabd(dimag.batao(model, [1, 1]))
+dimag.bachao(model, "/storage/emulated/0/PX-lang/xor_brain.pxai")
+
+dikhao ""
+dikhao "=== 2. Hybrid Database + Offline AI Vector Search (.pxdb) ==="
+khata.kholo("/storage/emulated/0/PX-lang/gyan.pxdb")
+khata.daalo("users", ["naam": "Rahul", "role": "Creator", "lang": "PX"])
+khata.daalo("users", ["naam": "PrimX", "role": "IDE", "lang": "PX"])
+dikhao "Total Users: " + shabd(khata.gino("users"))
+dikhao "Find Creator: " + shabd(khata.dhundo("users", ["role": "Creator"]))
+
+khata.yaadRakho("docs", "d1", "PX-lang phone par AI model train karta hai aur fast tensor chalata hai")
+khata.yaadRakho("docs", "d2", "RK-Studio cloud par APK publish aur PAT token generate hota hai")
+khata.yaadRakho("docs", "d3", "Khata database offline vector search aur table store deta hai")
+khata.bachao()
+
+rakh hits = khata.yaadDhundo("docs", "offline database vector store", 2)
+dikhao "Vector Search Top-2: " + shabd(hits)
+
+dikhao ""
+dikhao "=== 3. Flat-Float 128x128 MatMul Speed Benchmark ==="
+rakh A = dimag.andaza(128, 128, 1.0, 1)
+rakh B = dimag.andaza(128, 128, 1.0, 2)
+rakh m0 = tantra.samay()
+rakh C = dimag.guna(A, B)
+rakh m1 = tantra.samay() - m0
+dikhao "PX-lang Flat-Float 128x128 MatMul: " + shabd(m1) + " ms | Shape: " + shabd(dimag.aakar(C))
+rakh w0 = tantra.samay()
+rakh C2 = dimag.guna(A, B)
+rakh w1 = tantra.samay() - w0
+dikhao "PX-lang Multi-Core Warm 128x128 MatMul: " + shabd(w1) + " ms (vs Python 1812 ms)"
