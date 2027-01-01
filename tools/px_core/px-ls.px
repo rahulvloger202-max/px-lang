@@ -1,0 +1,41 @@
+console "px-ls"
+ESC = chr(27)
+use cli
+use str
+
+let showAll = false
+let target = file.cwd()
+let i = 0
+while i < cli.count()
+  let a = cli.arg(i, "")
+  if a == "-a" or a == "--all"
+    showAll = true
+  elif not startsWith(a, "-")
+    target = a
+  i += 1
+
+if not file.exists(target)
+  print "[px-ls] Not found: " + target
+  sys.exit(1)
+
+if not file.isDir(target)
+  print "[FILE] " + target + "  (" + toText(file.size(target)) + " B)"
+  sys.exit(0)
+
+let items = file.list(target)
+let dirs = 0
+let files = 0
+let k = 0
+while k < len(items)
+  let nm = items[k]
+  if showAll or not startsWith(nm, ".")
+    let full = target + "/" + nm
+    if file.isDir(full)
+      print "" + ESC + "[1;34m[DIR] " + ESC + "[0m" + nm + "/"
+      dirs += 1
+    else
+      let sz = file.size(full)
+      print "" + ESC + "[32m[FILE]" + ESC + "[0m " + nm + "  " + ESC + "[90m(" + toText(sz) + " B)" + ESC + "[0m"
+      files += 1
+  k += 1
+print "" + ESC + "[36m--- " + toText(dirs) + " dirs, " + toText(files) + " files ---" + ESC + "[0m"
