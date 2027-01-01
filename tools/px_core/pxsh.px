@@ -1,0 +1,81 @@
+console "pxsh"
+ESC = chr(27)
+use str
+
+cwd = file.cwd()
+homeDir = sys.env("HOME")
+
+fn resolvePath(raw)
+  if raw == "" or raw == "~": return homeDir
+  if startsWith(raw, "/"): return raw
+  if raw == ".."
+    let ps = str.split(cwd, "/")
+    if len(ps) <= 2: return "/"
+    let out = ""
+    let i = 1
+    while i < len(ps) - 1
+      out = out + "/" + ps[i]
+      i += 1
+    return out == "" ? "/" : out
+  return cwd == "/" ? ("/" + raw) : (cwd + "/" + raw)
+
+fn shortCwd()
+  let ps = str.split(cwd, "/")
+  let last = ps[len(ps) - 1]
+  return last == "" ? "/" : last
+
+print "" + ESC + "[1;36m=============================================" + ESC + "[0m"
+print "" + ESC + "[1;32m  PX Terminal (pxsh v1.0) — Pure .px Shell" + ESC + "[0m"
+print "" + ESC + "[90m  Commands: ls cat grep tree info pxc tools" + ESC + "[0m"
+print "" + ESC + "[90m            cd pwd upgrade clear help exit" + ESC + "[0m"
+print "" + ESC + "[1;36m=============================================" + ESC + "[0m"
+
+while true
+  let line = input("" + ESC + "[1;36mpxsh:" + ESC + "[33m" + shortCwd() + "" + ESC + "[1;36m> " + ESC + "[0m", "__EOF__")
+  if line == "__EOF__": break
+  let tr = trim(line)
+  if tr == "": continue
+  if tr == "exit" or tr == "quit": break
+  if tr == "clear"
+    print "" + ESC + "[2J" + ESC + "[H"
+    continue
+  if tr == "pwd"
+    print cwd
+    continue
+  if tr == "help"
+    print "PX Built-ins : cd, pwd, clear, help, exit"
+    print "PX Core Tools: ls, cat, grep, tree, info, tools"
+    print "PX Compiler  : pxc <cmd>, upgrade, run <file.px>, tool <file.px>"
+    print "System Shell : Any other command runs directly in current folder"
+    continue
+  if startsWith(tr, "cd ") or tr == "cd"
+    let arg = tr == "cd" ? "~" : trim(substr(tr, 3))
+    let nxt = resolvePath(arg)
+    if file.exists(nxt) and file.isDir(nxt)
+      cwd = nxt
+    else
+      print "[pxsh] Folder not found: " + nxt
+    continue
+
+  let sp = indexOf(tr, " ")
+  let c0 = sp > 0 ? substr(tr, 0, sp) : tr
+  let rest = sp > 0 ? trim(substr(tr, sp + 1)) : ""
+  let cmdRun = tr
+
+  if c0 == "ls": cmdRun = "px-ls " + rest
+  elif c0 == "cat": cmdRun = "px-cat " + rest
+  elif c0 == "grep": cmdRun = "px-grep " + rest
+  elif c0 == "tree": cmdRun = "px-tree " + rest
+  elif c0 == "info": cmdRun = "px-info"
+  elif c0 == "tools": cmdRun = "pxc tools"
+  elif c0 == "upgrade": cmdRun = "pxc upgrade"
+  elif c0 == "run": cmdRun = "pxc run " + rest
+  elif c0 == "tool": cmdRun = "pxc tool " + rest
+  elif c0 == "apk": cmdRun = "px-apk " + rest
+  elif c0 == "check": cmdRun = "px-check " + rest
+  elif c0 == "new": cmdRun = "px-new " + rest
+
+  let out = sys.run("cd \"" + cwd + "\" && " + cmdRun)
+  if len(out) > 0: print out
+
+print "Bye from pxsh!"
