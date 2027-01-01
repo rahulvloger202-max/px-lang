@@ -1,0 +1,47 @@
+console "px-self-compiler"
+use cli
+use str
+
+let root = "/storage/emulated/0/PX-lang"
+let src = root + "/compiler/pxc.px"
+let home = sys.env("HOME")
+let bin = home + "/.px-lang/bin"
+let nextPxb = bin + "/pxc_next.pxb"
+let curPxb = bin + "/pxc.pxb"
+
+fn stepCompile
+  if not file.exists(src)
+    print "[ERR] Source missing: " + src
+    sys.exit(1)
+  print "[STEP 1/3] Compiling compiler/pxc.px via pxc..."
+  let out = sys.run("pxc pxb \"" + src + "\" \"" + nextPxb + "\"")
+  print trim(out)
+  if not file.exists(nextPxb)
+    print "[FAIL] Next compiler bytecode not created"
+    sys.exit(1)
+
+fn stepVerify
+  print "[STEP 2/3] Verifying compiled pxc version..."
+  let dex = home + "/.px-lang/stage0.dex"
+  let ver = trim(sys.run("env -u LD_PRELOAD /system/bin/dalvikvm -Xmx512m -cp \"" + dex + "\" com.primx.px.PxCli runb \"" + nextPxb + "\" version"))
+  print "Verified output: " + ver
+  if len(ver) == 0
+    print "[FAIL] Verification empty"
+    sys.exit(1)
+
+fn stepPromote
+  print "[STEP 3/3] Backing up previous & promoting upgraded compiler..."
+  if file.exists(curPxb)
+    file.writeBytes(bin + "/pxc.pxb.bak", file.readBytes(curPxb))
+  file.writeBytes(curPxb, file.readBytes(nextPxb))
+  file.delete(nextPxb)
+  print "[DONE] Self-upgraded compiler is live!"
+
+let act = cli.arg(0, "all")
+if act == "compile": stepCompile()
+elif act == "verify": stepVerify()
+elif act == "promote": stepPromote()
+else
+  stepCompile()
+  stepVerify()
+  stepPromote()
