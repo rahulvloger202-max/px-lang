@@ -1,0 +1,29 @@
+console "px-cat"
+use cli
+use str
+
+let numbered = false
+let path = ""
+let i = 0
+while i < cli.count()
+  let a = cli.arg(i, "")
+  if a == "-n"
+    numbered = true
+  elif path == ""
+    path = a
+  i += 1
+
+if path == "" or not file.exists(path)
+  print "Usage: px-cat [-n] <file>"
+  sys.exit(1)
+
+let txt = file.read(path)
+if not numbered
+  print txt
+  sys.exit(0)
+
+let ls = str.lines(txt)
+let k = 0
+while k < len(ls)
+  print toText(k + 1) + " | " + ls[k]
+  k += 1
