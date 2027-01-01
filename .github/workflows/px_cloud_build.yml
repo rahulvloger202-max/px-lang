@@ -1,4 +1,4 @@
-name: PX Cloud Build & APK Test
+name: PX Cloud Build, Native C++17 Benchmark & ARM64 Release
 
 on:
   push:
@@ -16,20 +16,22 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Compile Stage-0 & stage0.dex on Cloud
+      - name: 1. Compile Stage-0 & stage0.dex
         run: |
           mkdir -p cloud_out build_cls build_dex
           ANDROID_JAR=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-*/android.jar | sort -V | tail -n 1)
           D8_BIN=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/*/d8 | sort -V | tail -n 1)
           find stage0 -name "*.java" > sources.txt
+          echo "Stage-0 Java sources: $(wc -l < sources.txt)"
           javac -source 8 -target 8 -encoding UTF-8 -nowarn -cp "$ANDROID_JAR" -d build_cls @sources.txt
           "$D8_BIN" --min-api 21 --lib "$ANDROID_JAR" --output build_dex $(find build_cls -name "*.class")
           cp build_dex/classes.dex cloud_out/stage0.dex
 
-      - name: Stage-1 -> Stage-2 -> Stage-3 Fixpoint Proof
+      - name: 2. Fixpoint Proof (Stage-2 == Stage-3) & 6-Target SelfCheck
         run: |
           ANDROID_JAR=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-*/android.jar | sort -V | tail -n 1)
           CP="build_cls:$ANDROID_JAR"
+          java -cp "$CP" com.primx.px.PxCli selfcheck
           java -cp "$CP" com.primx.px.PxCli pxb compiler/pxc.px cloud_out/pxc_stage1.pxb
           java -cp "$CP" com.primx.px.PxCli runb cloud_out/pxc_stage1.pxb pxb compiler/pxc.px cloud_out/pxc_stage2.pxb
           java -cp "$CP" com.primx.px.PxCli runb cloud_out/pxc_stage2.pxb pxb compiler/pxc.px cloud_out/pxc_stage3.pxb
@@ -37,33 +39,61 @@ jobs:
           cp cloud_out/pxc_stage3.pxb cloud_out/pxc.pxb
           echo "[PASS] Stage-2 == Stage-3 Fixpoint Verified!"
 
-      - name: Build Fixed HelloPx.apk on Cloud
+      - name: 3. Run PX Core Tests (Syntax, DB v2 + API, Mini-LLM)
         run: |
           ANDROID_JAR=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-*/android.jar | sort -V | tail -n 1)
-          cat << 'PX' > cloud_out/HelloPx.px
-          app "HelloPx"
-            package: com.px.hellopx
-            theme: dark
+          CP="build_cls:$ANDROID_JAR"
+          for t in tests/test_full_syntax.px tests/test_fullstack_v2.px tests/test_master_llm.px; do
+            if [ -f "$t" ]; then
+              echo "=== Running $t ==="
+              java -cp "$CP" com.primx.px.PxCli run "$t"
+            fi
+          done
+          rm -f tests/tmp_*.pxdb tests/tmp_*.pxlm
 
-          count = 0
+      - name: 4. Native C++17 (-O3) vs Python 3 Benchmark
+        run: |
+          ANDROID_JAR=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-*/android.jar | sort -V | tail -n 1)
+          CP="build_cls:$ANDROID_JAR"
+          python3 -c 'open("cloud_out/bench_native.px","w").write("ai \"PX Native Bench\"\nlao dimag\nlao tantra\n@fast\nkaam sumLoop(n: i64) -> i64 {\n  rakh s: i64 = 0\n  rakh i: i64 = 1\n  jab i <= n {\n    s += i\n    i++\n  }\n  lautao s\n}\nrakh t0 = tantra.samay()\nrakh total = sumLoop(50000000)\ndikhao \"PX Native @fast 50M Loop: \" + shabd(tantra.samay() - t0) + \" ms | sum=\" + shabd(total)\nrakh A = dimag.andaza(128, 128, 1.0, 1)\nrakh B = dimag.andaza(128, 128, 1.0, 2)\nrakh m0 = tantra.samay()\nrakh C = dimag.guna(A, B)\ndikhao \"PX Native C++17 (-O3) 128x128 MatMul: \" + shabd(tantra.samay() - m0) + \" ms | Shape: \" + shabd(dimag.aakar(C))\n")'
+          java -cp "$CP" com.primx.px.PxCli cpp cloud_out/bench_native.px cloud_out/native_src
+          MAIN_CPP=$(find cloud_out/native_src -name "main.cpp" | head -n 1)
+          g++ -std=c++17 -O3 -ffast-math -funroll-loops -pthread "$MAIN_CPP" -o cloud_out/px_bench_linux
+          echo "=== PX Native C++17 (-O3) ==="
+          ./cloud_out/px_bench_linux
+          echo "=== Python 3 Same Benchmarks ==="
+          python3 -c 'import time, random; t0=time.time(); s=0; i=1; exec("while i<=50000000:\n s+=i\n i+=1"); print(f"Python 3 Pure 50M Loop: {(time.time()-t0)*1000:.1f} ms | sum={s}"); A=[[random.random() for _ in range(128)] for _ in range(128)]; B=[[random.random() for _ in range(128)] for _ in range(128)]; t0=time.time(); C=[[sum(A[i][k]*B[k][j] for k in range(128)) for j in range(128)] for i in range(128)]; print(f"Python 3 Pure 128x128 MatMul: {(time.time()-t0)*1000:.1f} ms")'
 
-          fn addOne
-            count += 1
+      - name: 5. Cross-Compile Linux x64 & Android ARM64 NEON pxc
+        run: |
+          ANDROID_JAR=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-*/android.jar | sort -V | tail -n 1)
+          CP="build_cls:$ANDROID_JAR"
+          java -cp "$CP" com.primx.px.PxCli cpp compiler/pxc.px cloud_out/pxc_cpp
+          PXC_CPP=$(find cloud_out/pxc_cpp -name "main.cpp" | head -n 1)
+          g++ -std=c++17 -O3 -ffast-math -pthread "$PXC_CPP" -o cloud_out/pxc_linux_x64
+          strip cloud_out/pxc_linux_x64 || true
+          NDK_ROOT="${ANDROID_NDK_LATEST_HOME:-$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk/* 2>/dev/null | sort -V | tail -n 1)}"
+          ARM_CXX="$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++"
+          if [ -x "$ARM_CXX" ]; then
+            "$ARM_CXX" -std=c++17 -O3 -ffast-math -funroll-loops -fPIE -pie -static-libstdc++ "$PXC_CPP" -o cloud_out/pxc_android_arm64
+            "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" cloud_out/pxc_android_arm64 || true
+            ls -lh cloud_out/pxc_android_arm64
+          fi
 
-          screen Main
-            topbar
-              text "HelloPx" bold=true
-            card
-              text "Count: " + toText(count) size=22 bold=true color=#79C0FF
-              button "+1 Tap" on tap: addOne
-          PX
+      - name: 6. Build HelloPx.apk
+        run: |
+          ANDROID_JAR=$(ls -d ${ANDROID_HOME:-/usr/local/lib/android/sdk}/platforms/android-*/android.jar | sort -V | tail -n 1)
+          python3 -c 'open("cloud_out/HelloPx.px","w").write("app \"HelloPx\"\npackage: com.px.hellopx\ntheme: dark\ncount = 0\nfn addOne\n  count += 1\nscreen Main\n  topbar\n    text \"HelloPx\" bold=true\n  card\n    text \"Count: \" + toText(count) size=22 bold=true color=#79C0FF\n    button \"+1 Tap\" on tap: addOne\n")'
           java -cp "build_cls:$ANDROID_JAR" com.primx.px.PxCli apk cloud_out/HelloPx.px cloud_out/HelloPx.apk
 
       - name: Upload Cloud Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: px-cloud-build
+          name: px-cloud-release
           path: |
-            cloud_out/HelloPx.apk
-            cloud_out/pxc.pxb
             cloud_out/stage0.dex
+            cloud_out/pxc.pxb
+            cloud_out/pxc_linux_x64
+            cloud_out/pxc_android_arm64
+            cloud_out/HelloPx.apk
+          if-no-files-found: ignore
