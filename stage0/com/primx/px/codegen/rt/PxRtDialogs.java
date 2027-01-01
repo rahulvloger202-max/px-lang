@@ -1,0 +1,92 @@
+package com.primx.px.codegen.rt;
+
+final class PxRtDialogs {
+    private PxRtDialogs() {}
+
+    static void append(StringBuilder s) {
+
+        s.append("    private Object modDialog(String m, Object[] a) {\n");
+        s.append("        if (\"alert\".equals(m) && a.length >= 1) return Boolean.valueOf(dlgAlert(a.length >= 2 ? toStr(a[0]) : \"Notice\", a.length >= 2 ? toStr(a[1]) : toStr(a[0]), a.length >= 3 ? toStr(a[2]) : \"OK\"));\n");
+        s.append("        if (\"confirm\".equals(m) && a.length >= 1) return Boolean.valueOf(dlgConfirm(a.length >= 2 ? toStr(a[0]) : \"Confirm\", a.length >= 2 ? toStr(a[1]) : toStr(a[0]), a.length >= 3 ? toStr(a[2]) : \"OK\", a.length >= 4 ? toStr(a[3]) : \"Cancel\"));\n");
+        s.append("        if (\"prompt\".equals(m) && a.length >= 1) return dlgPrompt(toStr(a[0]), a.length >= 2 ? toStr(a[1]) : \"\", a.length >= 3 ? toStr(a[2]) : \"\");\n");
+        s.append("        if ((\"menu\".equals(m) || \"sheet\".equals(m)) && a.length >= 2 && a[1] instanceof List) { @SuppressWarnings(\"unchecked\") List<Object> ls = (List<Object>) a[1]; return dlgMenu(toStr(a[0]), ls, \"sheet\".equals(m)); }\n");
+        s.append("        if (\"loading\".equals(m)) { dlgLoading(a.length > 0 ? toStr(a[0]) : \"Loading...\"); return Boolean.TRUE; }\n");
+        s.append("        if (\"close\".equals(m)) { MAIN.post(new Runnable() { @Override public void run() { dlgCloseNow(); } }); return Boolean.TRUE; }\n");
+        s.append("        return null;\n    }\n");
+        s.append("    private boolean dlgAlert(final String title, final String msg, final String okLbl) {\n");
+        s.append("        return dlgBlock(Boolean.FALSE, new DlgLauncher<Boolean>() { @Override public void show(final CountDownLatch l, final AtomicReference<Boolean> r) {\n");
+        s.append("            final Dialog d = dlgBase(); LinearLayout c = dlgCard(false); dlgHdr(c, title, msg); LinearLayout rw = dlgRow();\n");
+        s.append("            TextView ok = dlgBtn(okLbl, 0xFF238636, Color.WHITE); ok.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { r.set(Boolean.TRUE); d.dismiss(); } });\n");
+        s.append("            rw.addView(ok); c.addView(rw); d.setOnDismissListener(new DialogInterface.OnDismissListener() { @Override public void onDismiss(DialogInterface di) { l.countDown(); } }); dlgShow(d, c, false);\n");
+        s.append("        } });\n    }\n");
+        s.append("    private boolean dlgConfirm(final String title, final String msg, final String okLbl, final String cnLbl) {\n");
+        s.append("        return dlgBlock(Boolean.FALSE, new DlgLauncher<Boolean>() { @Override public void show(final CountDownLatch l, final AtomicReference<Boolean> r) {\n");
+        s.append("            final Dialog d = dlgBase(); LinearLayout c = dlgCard(false); dlgHdr(c, title, msg); LinearLayout rw = dlgRow();\n");
+        s.append("            TextView cn = dlgBtn(cnLbl, 0xFF21262D, 0xFFC9D1D9); cn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { r.set(Boolean.FALSE); d.dismiss(); } });\n");
+        s.append("            TextView ok = dlgBtn(okLbl, 0xFF1F6FEB, Color.WHITE); ((LinearLayout.LayoutParams) ok.getLayoutParams()).leftMargin = dp(10);\n");
+        s.append("            ok.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { r.set(Boolean.TRUE); d.dismiss(); } });\n");
+        s.append("            rw.addView(cn); rw.addView(ok); c.addView(rw); d.setOnDismissListener(new DialogInterface.OnDismissListener() { @Override public void onDismiss(DialogInterface di) { l.countDown(); } }); dlgShow(d, c, false);\n");
+        s.append("        } });\n    }\n");
+        s.append("    private String dlgPrompt(final String title, final String hint, final String def) {\n");
+        s.append("        return dlgBlock(\"\", new DlgLauncher<String>() { @Override public void show(final CountDownLatch l, final AtomicReference<String> r) {\n");
+        s.append("            final Dialog d = dlgBase(); LinearLayout c = dlgCard(false); dlgHdr(c, title, null);\n");
+        s.append("            final EditText in = new EditText(activity); in.setHint(hint); in.setText(def); in.setSelection(in.getText().length()); in.setSingleLine(true);\n");
+        s.append("            in.setTextColor(Color.WHITE); in.setHintTextColor(0xFF8B949E); in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); in.setPadding(dp(14), dp(12), dp(14), dp(12));\n");
+        s.append("            in.setBackground(roundBorderBg(0xFF0D1117, dp(12), dp(1), 0xFF30363D));\n");
+        s.append("            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.bottomMargin = dp(16); c.addView(in, lp);\n");
+        s.append("            LinearLayout rw = dlgRow();\n");
+        s.append("            TextView cn = dlgBtn(\"Cancel\", 0xFF21262D, 0xFFC9D1D9); cn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { r.set(\"\"); d.dismiss(); } });\n");
+        s.append("            TextView ok = dlgBtn(\"OK\", 0xFF238636, Color.WHITE); ((LinearLayout.LayoutParams) ok.getLayoutParams()).leftMargin = dp(10);\n");
+        s.append("            ok.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { r.set(in.getText().toString()); d.dismiss(); } });\n");
+        s.append("            rw.addView(cn); rw.addView(ok); c.addView(rw); d.setOnDismissListener(new DialogInterface.OnDismissListener() { @Override public void onDismiss(DialogInterface di) { l.countDown(); } }); dlgShow(d, c, false);\n");
+        s.append("        } });\n    }\n");
+        s.append("    private String dlgMenu(final String title, final List<Object> items, final boolean sheet) {\n");
+        s.append("        if (items == null || items.isEmpty()) return \"\";\n");
+        s.append("        return dlgBlock(\"\", new DlgLauncher<String>() { @Override public void show(final CountDownLatch l, final AtomicReference<String> r) {\n");
+        s.append("            final Dialog d = dlgBase(); LinearLayout c = dlgCard(sheet);\n");
+        s.append("            if (sheet) { View h = new View(activity); h.setBackground(roundBg(0xFF484F58, dp(3))); LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(40), dp(4)); hlp.gravity = Gravity.CENTER_HORIZONTAL; hlp.bottomMargin = dp(14); c.addView(h, hlp); }\n");
+        s.append("            dlgHdr(c, title, null); ScrollView sv = new ScrollView(activity); LinearLayout lb = new LinearLayout(activity); lb.setOrientation(LinearLayout.VERTICAL);\n");
+        s.append("            for (int i = 0; i < items.size(); i++) {\n");
+        s.append("                final String lbl = toStr(items.get(i)); TextView rw = new TextView(activity); rw.setText(lbl); rw.setTextColor(0xFFF0F6FC); rw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);\n");
+        s.append("                rw.setSingleLine(true); rw.setEllipsize(TextUtils.TruncateAt.END); rw.setPadding(dp(14), dp(13), dp(14), dp(13)); rw.setBackground(roundBorderBg(0xFF21262D, dp(12), dp(1), 0xFF30363D));\n");
+        s.append("                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); rlp.bottomMargin = dp(8);\n");
+        s.append("                rw.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { r.set(lbl); d.dismiss(); } }); lb.addView(rw, rlp);\n");
+        s.append("            }\n");
+        s.append("            sv.addView(lb, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));\n");
+        s.append("            c.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));\n");
+        s.append("            d.setOnDismissListener(new DialogInterface.OnDismissListener() { @Override public void onDismiss(DialogInterface di) { l.countDown(); } }); dlgShow(d, c, sheet);\n");
+        s.append("        } });\n    }\n");
+        s.append("    private void dlgLoading(final String msg) {\n");
+        s.append("        MAIN.post(new Runnable() { @Override public void run() {\n");
+        s.append("            dlgCloseNow(); Dialog d = dlgBase(); d.setCancelable(false); LinearLayout c = dlgCard(false);\n");
+        s.append("            LinearLayout rw = new LinearLayout(activity); rw.setOrientation(LinearLayout.HORIZONTAL); rw.setGravity(Gravity.CENTER_VERTICAL);\n");
+        s.append("            ProgressBar pb = new ProgressBar(activity); LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(28), dp(28)); plp.rightMargin = dp(14); rw.addView(pb, plp);\n");
+        s.append("            TextView tv = new TextView(activity); tv.setText(msg); tv.setTextColor(0xFFF0F6FC); tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f); rw.addView(tv); c.addView(rw); dlgShow(d, c, false);\n");
+        s.append("        } });\n    }\n");
+        s.append("    private void dlgCloseNow() { Dialog d = activeDialog; activeDialog = null; if (d != null) try { if (d.isShowing()) d.dismiss(); } catch (Throwable ignored) {} }\n");
+        s.append("    private <T> T dlgBlock(T fb, final DlgLauncher<T> ln) {\n");
+        s.append("        if (Looper.myLooper() == Looper.getMainLooper()) return fb;\n");
+        s.append("        final CountDownLatch l = new CountDownLatch(1); final AtomicReference<T> r = new AtomicReference<T>(fb);\n");
+        s.append("        MAIN.post(new Runnable() { @Override public void run() { dlgCloseNow(); try { ln.show(l, r); } catch (Throwable t) { l.countDown(); } } });\n");
+        s.append("        try { l.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }\n");
+        s.append("        return r.get();\n    }\n");
+        s.append("    private Dialog dlgBase() { Dialog d = new Dialog(activity); d.requestWindowFeature(Window.FEATURE_NO_TITLE); d.setCancelable(true); d.setCanceledOnTouchOutside(true); return d; }\n");
+        s.append("    private void dlgShow(Dialog d, LinearLayout c, boolean sheet) {\n");
+        s.append("        d.setContentView(c); Window w = d.getWindow();\n");
+        s.append("        if (w != null) { w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)); w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);\n");
+        s.append("            WindowManager.LayoutParams lp = w.getAttributes(); lp.width = sheet ? ViewGroup.LayoutParams.MATCH_PARENT : (int) (activity.getResources().getDisplayMetrics().widthPixels * 0.88f);\n");
+        s.append("            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT; lp.gravity = sheet ? Gravity.BOTTOM : Gravity.CENTER; lp.dimAmount = 0.65f; w.setAttributes(lp); w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); }\n");
+        s.append("        activeDialog = d; d.show();\n    }\n");
+        s.append("    private LinearLayout dlgCard(boolean sheet) {\n");
+        s.append("        LinearLayout c = new LinearLayout(activity); c.setOrientation(LinearLayout.VERTICAL); c.setPadding(dp(18), dp(18), dp(18), dp(16));\n");
+        s.append("        GradientDrawable bg = new GradientDrawable(); bg.setColor(0xFF161B22); bg.setStroke(dp(1), 0xFF30363D);\n");
+        s.append("        if (sheet) { float r = dp(20); bg.setCornerRadii(new float[] { r, r, r, r, 0f, 0f, 0f, 0f }); } else bg.setCornerRadius(dp(18));\n");
+        s.append("        c.setBackground(bg); return c;\n    }\n");
+        s.append("    private void dlgHdr(LinearLayout c, String title, String msg) {\n");
+        s.append("        if (title != null && !title.trim().isEmpty()) { TextView tv = new TextView(activity); tv.setText(title.trim()); tv.setTextColor(Color.WHITE); tv.setTypeface(Typeface.DEFAULT_BOLD); tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.bottomMargin = dp(msg != null && !msg.isEmpty() ? 8 : 14); c.addView(tv, lp); }\n");
+        s.append("        if (msg != null && !msg.isEmpty()) { TextView tv = new TextView(activity); tv.setText(msg); tv.setTextColor(0xFF8B949E); tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f); LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT); lp.bottomMargin = dp(18); c.addView(tv, lp); }\n");
+        s.append("    }\n");
+        s.append("    private LinearLayout dlgRow() { LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.END); return r; }\n");
+        s.append("    private TextView dlgBtn(String t, int bg, int fg) { TextView tv = new TextView(activity); tv.setText(t); tv.setTextColor(fg); tv.setTypeface(Typeface.DEFAULT_BOLD); tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); tv.setPadding(dp(18), dp(10), dp(18), dp(10)); tv.setBackground(roundBg(bg, dp(12))); tv.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)); return tv; }\n");
+    }
+}
