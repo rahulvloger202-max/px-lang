@@ -1,0 +1,29 @@
+console "px-tree"
+ESC = chr(27)
+use cli
+use str
+
+let root = cli.arg(0, file.cwd())
+let maxD = toNum(cli.arg(1, "3"))
+if maxD <= 0: maxD = 3
+
+fn walkTree(dir, pref, depth, lim)
+  if depth > lim: return
+  let items = file.list(dir)
+  let i = 0
+  while i < len(items)
+    let nm = items[i]
+    if not startsWith(nm, ".")
+      let full = dir + "/" + nm
+      let last = (i == len(items) - 1)
+      let conn = last ? "`-- " : "|-- "
+      let nextP = pref + (last ? "    " : "|   ")
+      if file.isDir(full)
+        print pref + conn + "" + ESC + "[1;34m" + nm + "/" + ESC + "[0m"
+        walkTree(full, nextP, depth + 1, lim)
+      else
+        print pref + conn + nm
+    i += 1
+
+print "" + ESC + "[1;36m" + root + "" + ESC + "[0m"
+walkTree(root, "", 1, maxD)
