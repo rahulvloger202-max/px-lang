@@ -1,4 +1,4 @@
-# pxc v2.7 — Pure .px Self-Hosted Compiler + Native PXB1 Bytecode VM
+# pxc v2.8 — Pure .px Self-Hosted Compiler + Native PXB1 Bytecode VM
 console "pxc"
 
 use str
@@ -3400,11 +3400,13 @@ fn launchLivePreview(inP, tgt, portStr)
 
 let cmd = cli.arg(0, "")
 if cmd == "" or cmd == "help" or cmd == "-h"
-  print "pxc v2.7 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
+  print "pxc v2.8 — PrimX Multiverse Native Compiler (AOT -O3 + App + Web + Game + Server)"
   print "  pxc native   <file.px> [out]      Compile .px to C++ speed Native Machine Code (-O3)"
   print "  pxc new      <type> [file.px]     Create app / web / game / server / console"
   print "  pxc build    <file.px> [out]      Auto-build App / Web / Game / Server / PXB"
   print "  pxc run      <file.px> [port]     Run script OR launch Live Preview (App/Web/Game)"
+  print "  pxc tool     <file.px> [name]   Compile & install .px CLI tool on phone"
+  print "  pxc tools                       List installed PX CLI tools"
   print "  pxc upgrade  [compiler.px]        Self-compile & upgrade phone pxc compiler"
   print "  pxc apk      <file.px> [out_dir]  Generate real Android APK project"
   print "  pxc app      <file.px> [out.html] Build mobile app UI"
@@ -3423,12 +3425,12 @@ if cmd == "" or cmd == "help" or cmd == "-h"
   sys.exit(0)
 
 if cmd == "version" or cmd == "-v"
-  print "pxc v2.7 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
+  print "pxc v2.8 Multiverse Native (native " + sys.os() + "/" + sys.arch() + ")"
   sys.exit(0)
 
 if cmd == "doctor"
   print "=== PX Multiverse Doctor ==="
-  print "Version : pxc v2.7 Multiverse Native"
+  print "Version : pxc v2.8 Multiverse Native"
   print "Platform: " + sys.os() + "/" + sys.arch()
   print "Engines : Native AOT (-O3 C11), PXB1 VM, App, Web, Game, Server, DB"
   print "Tools   : run/live, upgrade, native, apk, nserver, new, build, install, pkgs"
@@ -3479,12 +3481,12 @@ if cmd == "pkgs"
   sys.exit(0)
 
 if cmd == "upgrade" or cmd == "self-upgrade"
-  let srcP = cli.arg(1, "/storage/emulated/0/px-lang/compiler/pxc.px")
+  let srcP = cli.arg(1, "/storage/emulated/0/PX-lang/compiler/pxc.px")
   if not file.exists(srcP)
     print "[ERROR] Compiler source not found: " + srcP
     sys.exit(1)
   print "[1/2] Self-compiling " + srcP + "..."
-  sys.run("sh -c 'BIN="/data/user/0/com.primx/files/usr/bin"; if "$BIN/pxc-vm" pxb "" + srcP + "" "$HOME/pxc_next.pxb" && "$BIN/pxc-vm" runb "$HOME/pxc_next.pxb" version; then mv "$HOME/pxc_next.pxb" "$HOME/pxc_self.pxb"; echo "[2/2] Phone pxc self-upgraded!"; else rm -f "$HOME/pxc_next.pxb"; echo "[FAIL] Upgrade ruka, purana pxc safe hai."; exit 1; fi'")
+  print sys.run("px-upgrade \"" + srcP + "\"")
   sys.exit(0)
 
 if cmd == "run" or cmd == "live"
@@ -3661,6 +3663,63 @@ if cmd == "pxb"
   let bs = serializePxb(compileSource(preprocessImports(file.read(inP))))
   file.writeBytes(outP, bs)
   print "Compiled " + inP + " -> " + outP + " (" + toText(len(bs)) + " bytes)"
+  sys.exit(0)
+
+if cmd == "tool"
+  let inP = cli.arg(1, "")
+  if inP == "" or not file.exists(inP)
+    print "[ERROR] Tool .px file not found: " + inP
+    sys.exit(1)
+  let tName = cli.arg(2, "")
+  if tName == ""
+    let parts = str.split(inP, "/")
+    let base = parts[len(parts) - 1]
+    tName = endsWith(base, ".px") ? substr(base, 0, len(base) - 3) : base
+  let home = sys.env("HOME")
+  let pref = sys.env("PREFIX")
+  let tDir = home + "/.px-lang/tools"
+  let bDir = pref != "" ? (pref + "/bin") : (home + "/.px-lang/bin")
+  file.mkdir(tDir)
+  let outPxb = tDir + "/" + tName + ".pxb"
+  let bs = serializePxb(compileSource(preprocessImports(file.read(inP))))
+  file.writeBytes(outPxb, bs)
+  let wrap = "#!/system/bin/sh\nexec env -u LD_PRELOAD /system/bin/dalvikvm -Xmx256m -cp \"$HOME/.px-lang/stage0.dex\" com.primx.px.PxBytecodeVm \"" + outPxb + "\" \"$@\"\n"
+  let binP = bDir + "/" + tName
+  file.write(binP, wrap)
+  sys.run("chmod 755 \"" + binP + "\"")
+  print "[PX TOOL] Installed " + tName + " (" + toText(len(bs)) + " bytes) -> " + binP
+  sys.exit(0)
+
+if cmd == "tools"
+  let tDir = sys.env("HOME") + "/.px-lang/tools"
+  if not file.exists(tDir)
+    print "No PX tools installed yet. Use: pxc tool <file.px> [name]"
+    sys.exit(0)
+  let items = file.list(tDir)
+  print "=== Installed PX Tools (" + toText(len(items)) + ") ==="
+  let i = 0
+  while i < len(items)
+    let it = items[i]
+    if endsWith(it, ".pxb")
+      let nm = substr(it, 0, len(it) - 4)
+      let sz = file.size(tDir + "/" + it)
+      print "  " + nm + "  (" + toText(sz) + " bytes)"
+    i += 1
+  sys.exit(0)
+
+if cmd == "--help" or cmd == "-h" or cmd == "help"
+  print "PX Self-Hosted Compiler (pxc 1.0.0)"
+  print "Usage:"
+  print "  pxc pxb <in.px> [out.pxb]   Compile .px to PXB bytecode"
+  print "  pxc <in.px> [out.pxb]       Direct compile to PXB"
+  print "  pxc tool <in.px> [name]     Install PX tool"
+  print "  pxc tools                   List installed PX tools"
+  print "  pxc --version               Show compiler version"
+  print "  pxc --help                  Show this help"
+  sys.exit(0)
+
+if cmd == "--version" or cmd == "-v" or cmd == "version"
+  print "pxc 1.0.0 (self-hosted fixed-point)"
   sys.exit(0)
 
 if file.exists(cmd)
