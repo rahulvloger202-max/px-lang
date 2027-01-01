@@ -1,0 +1,36 @@
+console "px-apk"
+ESC = chr(27)
+use cli
+use str
+
+let mode = "apk"
+let inP = ""
+let outP = ""
+let i = 0
+while i < cli.count()
+  let a = cli.arg(i, "")
+  if a == "--dex": mode = "dex"
+  elif a == "--web": mode = "web"
+  elif inP == "": inP = a
+  elif outP == "": outP = a
+  i += 1
+
+if inP == "" or not file.exists(inP)
+  print ESC + "[1;36mUsage:" + ESC + "[0m px-apk [--dex|--web] <file.px> [out_path]"
+  sys.exit(1)
+
+if outP == ""
+  let stem = endsWith(inP, ".px") ? substr(inP, 0, len(inP) - 3) : inP
+  if mode == "apk": outP = stem + ".apk"
+  elif mode == "dex": outP = stem + ".dex"
+  else: outP = stem + "_web"
+
+let home = sys.env("HOME")
+let dex = home + "/.px-lang/stage0.dex"
+print ESC + "[1;36m[px-apk]" + ESC + "[0m Building (" + mode + "): " + inP + " -> " + outP
+let cmd = "env -u LD_PRELOAD /system/bin/dalvikvm -Xmx512m -cp \"" + dex + "\" com.primx.px.PxCli " + mode + " \"" + inP + "\" \"" + outP + "\""
+let res = trim(sys.run(cmd))
+if len(res) > 0: print res
+
+if mode != "web" and file.exists(outP)
+  print ESC + "[1;32m[OK] Ready:" + ESC + "[0m " + outP + " (" + toText(file.size(outP)) + " bytes)"
