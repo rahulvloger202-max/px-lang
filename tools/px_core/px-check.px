@@ -1,0 +1,12 @@
+console "px-check"
+ESC = chr(27)
+use cli
+
+let target = cli.arg(0, file.cwd())
+if not file.exists(target)
+  print ESC + "[31m[px-check] Not found: " + target + ESC + "[0m"
+  sys.exit(1)
+
+let dex = sys.env("HOME") + "/.px-lang/stage0.dex"
+let res = trim(sys.run("env -u LD_PRELOAD /system/bin/dalvikvm -Xmx512m -cp \"" + dex + "\" com.primx.px.PxCli check \"" + target + "\""))
+if len(res) > 0: print res
