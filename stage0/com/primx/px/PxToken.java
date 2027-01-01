@@ -65,6 +65,10 @@ public final class PxToken {
         SAFE_DOT,
         NULL_COALESCE,
         QUESTION,
+        AT,
+        POW,
+        INC,
+        DEC,
 
         // Compound Assignments
         PLUS_ASSIGN,
