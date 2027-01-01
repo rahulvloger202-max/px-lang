@@ -262,6 +262,9 @@ public final class PxCoreModules {
             ttsEngine = null; ttsReady = false;
         }
     }
+    private static int safeSdkInt() {
+        try { return Build.VERSION.SDK_INT; } catch (Throwable ignored) { return 33; }
+    }
     public static String[] resolveRuntimePermissions(String raw) {
         if (raw == null || raw.trim().isEmpty()) return new String[0];
         String k = raw.trim().toLowerCase(Locale.US);
@@ -269,19 +272,19 @@ public final class PxCoreModules {
         if ("camera".equals(k)) return new String[] { "android.permission.CAMERA" };
         if ("mic".equals(k) || "audio".equals(k)) return new String[] { "android.permission.RECORD_AUDIO" };
         if ("location".equals(k) || "gps".equals(k)) return new String[] { "android.permission.ACCESS_FINE_LOCATION" };
-        if ("notify".equals(k) || "notifications".equals(k)) return Build.VERSION.SDK_INT >= 33 ? new String[] { "android.permission.POST_NOTIFICATIONS" } : new String[0];
-        if ("video".equals(k) || "videos".equals(k)) return Build.VERSION.SDK_INT >= 33 ? new String[] { "android.permission.READ_MEDIA_VIDEO" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE" };
-        if ("music".equals(k) || "songs".equals(k)) return Build.VERSION.SDK_INT >= 33 ? new String[] { "android.permission.READ_MEDIA_AUDIO" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE" };
-        if ("images".equals(k) || "photos".equals(k) || "gallery".equals(k)) return Build.VERSION.SDK_INT >= 33 ? new String[] { "android.permission.READ_MEDIA_IMAGES" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE" };
-        if ("bluetooth".equals(k) || "bt".equals(k)) return Build.VERSION.SDK_INT >= 31 ? new String[] { "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN" } : new String[] { "android.permission.BLUETOOTH" };
-        if ("all_files".equals(k)) return Build.VERSION.SDK_INT >= 30 ? new String[] { "android.permission.MANAGE_EXTERNAL_STORAGE" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE" };
+        if ("notify".equals(k) || "notifications".equals(k)) return safeSdkInt() >= 33 ? new String[] { "android.permission.POST_NOTIFICATIONS" } : new String[0];
+        if ("video".equals(k) || "videos".equals(k)) return safeSdkInt() >= 33 ? new String[] { "android.permission.READ_MEDIA_VIDEO" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE" };
+        if ("music".equals(k) || "songs".equals(k)) return safeSdkInt() >= 33 ? new String[] { "android.permission.READ_MEDIA_AUDIO" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE" };
+        if ("images".equals(k) || "photos".equals(k) || "gallery".equals(k)) return safeSdkInt() >= 33 ? new String[] { "android.permission.READ_MEDIA_IMAGES" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE" };
+        if ("bluetooth".equals(k) || "bt".equals(k)) return safeSdkInt() >= 31 ? new String[] { "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN" } : new String[] { "android.permission.BLUETOOTH" };
+        if ("all_files".equals(k)) return safeSdkInt() >= 30 ? new String[] { "android.permission.MANAGE_EXTERNAL_STORAGE" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE" };
         if ("overlay".equals(k) || "float".equals(k)) return new String[] { "android.permission.SYSTEM_ALERT_WINDOW" };
-        if ("media".equals(k) || "storage".equals(k) || "files".equals(k)) return Build.VERSION.SDK_INT >= 33 ? new String[] { "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_AUDIO", "android.permission.READ_MEDIA_IMAGES" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE" };
+        if ("media".equals(k) || "storage".equals(k) || "files".equals(k)) return safeSdkInt() >= 33 ? new String[] { "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_AUDIO", "android.permission.READ_MEDIA_IMAGES" } : new String[] { "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE" };
         return new String[] { "android.permission." + raw.trim().toUpperCase(Locale.US) };
     }
     public List<String> getMissingPermissions(List<String> rawNames) {
         List<String> out = new ArrayList<String>();
-        if (context == null || Build.VERSION.SDK_INT < 23 || rawNames == null || rawNames.isEmpty()) return out;
+        if (context == null || safeSdkInt() < 23 || rawNames == null || rawNames.isEmpty()) return out;
         Set<String> seen = new LinkedHashSet<String>();
         for (String r : rawNames) {
             for (String p : resolveRuntimePermissions(r)) {
@@ -305,9 +308,9 @@ public final class PxCoreModules {
     }
 
     public boolean openSpecialPermission(String raw) {
-        if (context == null || Build.VERSION.SDK_INT < 23) return false;
+        if (context == null || safeSdkInt() < 23) return false;
         for (String p : resolveRuntimePermissions(raw)) {
-            if ("android.permission.MANAGE_EXTERNAL_STORAGE".equals(p) && Build.VERSION.SDK_INT >= 30) {
+            if ("android.permission.MANAGE_EXTERNAL_STORAGE".equals(p) && safeSdkInt() >= 30) {
                 try {
                     Intent i = new Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + context.getPackageName()));
                     if (!(context instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -328,7 +331,7 @@ public final class PxCoreModules {
     }
 
     public void requestAllPermissions(List<String> rawNames) {
-        if (context == null || !(context instanceof Activity) || Build.VERSION.SDK_INT < 23 || rawNames == null || rawNames.isEmpty()) return;
+        if (context == null || !(context instanceof Activity) || safeSdkInt() < 23 || rawNames == null || rawNames.isEmpty()) return;
         List<String> miss = getMissingPermissions(rawNames);
         List<String> runtimeMiss = new ArrayList<String>();
         for (String p : miss) {
@@ -559,7 +562,7 @@ public final class PxCoreModules {
         try {
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return false;
-            if (Build.VERSION.SDK_INT >= 23) {
+            if (safeSdkInt() >= 23) {
                 Network n = cm.getActiveNetwork();
                 NetworkCapabilities c = (n != null) ? cm.getNetworkCapabilities(n) : null;
                 return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
@@ -873,13 +876,13 @@ public final class PxCoreModules {
     private void hwVibrate(long ms) {
         long d = Math.max(10L, Math.min(ms <= 0L ? 60L : ms, 5000L));
         try {
-            Vibrator v = Build.VERSION.SDK_INT >= 31 ? ((VibratorManager) context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator() : (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
-            if (v != null && v.hasVibrator()) { if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(d, VibrationEffect.DEFAULT_AMPLITUDE)); else v.vibrate(d); }
+            Vibrator v = safeSdkInt() >= 31 ? ((VibratorManager) context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)).getDefaultVibrator() : (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v != null && v.hasVibrator()) { if (safeSdkInt() >= 26) v.vibrate(VibrationEffect.createOneShot(d, VibrationEffect.DEFAULT_AMPLITUDE)); else v.vibrate(d); }
         } catch (Throwable ignored) {}
     }
 
     private boolean hwTorch(boolean enable) {
-        if (Build.VERSION.SDK_INT < 23) return false;
+        if (safeSdkInt() < 23) return false;
         try {
             CameraManager cm = (CameraManager) context.getSystemService(Context.CAMERA_SERVICE);
             if (cm == null) return false;
@@ -913,7 +916,7 @@ public final class PxCoreModules {
     private String hwPaste() { try { ClipboardManager cm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE); if (cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0) { CharSequence cs = cm.getPrimaryClip().getItemAt(0).coerceToText(context); return cs == null ? "" : cs.toString(); } } catch (Throwable ignored) {} return ""; }
     private long hwBattery() { try { Intent st = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); if (st == null) return -1L; int l = st.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), s = st.getIntExtra(BatteryManager.EXTRA_SCALE, 100); return (l * 100L) / (s <= 0 ? 100 : s); } catch (Throwable t) { return -1L; } }
     private boolean hwCharging() { try { Intent st = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); int p = st != null ? st.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) : 0; return p != 0; } catch (Throwable t) { return false; } }
-    private boolean hwHasPerm(String raw) { if (Build.VERSION.SDK_INT < 23) return true; for (String p : resolveRuntimePermissions(raw)) { if ("android.permission.MANAGE_EXTERNAL_STORAGE".equals(p) && Build.VERSION.SDK_INT >= 30) { if (!Environment.isExternalStorageManager()) return false; } else if ("android.permission.SYSTEM_ALERT_WINDOW".equals(p)) { if (!Settings.canDrawOverlays(context)) return false; } else { try { if (context.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false; } catch (Throwable t) { return false; } } } return true; }
+    private boolean hwHasPerm(String raw) { if (safeSdkInt() < 23) return true; for (String p : resolveRuntimePermissions(raw)) { if ("android.permission.MANAGE_EXTERNAL_STORAGE".equals(p) && safeSdkInt() >= 30) { if (!Environment.isExternalStorageManager()) return false; } else if ("android.permission.SYSTEM_ALERT_WINDOW".equals(p)) { if (!Settings.canDrawOverlays(context)) return false; } else { try { if (context.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false; } catch (Throwable t) { return false; } } } return true; }
     private boolean hwSpeak(final String txt) { if (txt == null || txt.trim().isEmpty()) return false; try { if (ttsEngine == null) { pendingSpeech = txt; ttsEngine = new TextToSpeech(context.getApplicationContext(), new TextToSpeech.OnInitListener() { @Override public void onInit(int st) { if (st == TextToSpeech.SUCCESS && ttsEngine != null) { ttsReady = true; if (pendingSpeech != null) { String p = pendingSpeech; pendingSpeech = null; ttsEngine.speak(p, TextToSpeech.QUEUE_FLUSH, null, "px"); } } } }); } else if (ttsReady) ttsEngine.speak(txt, TextToSpeech.QUEUE_FLUSH, null, "px"); else pendingSpeech = txt; return true; } catch (Throwable t) { return false; } }
     @SuppressWarnings("deprecation")
     private boolean hwNotify(String title, String body) {
@@ -921,7 +924,7 @@ public final class PxCoreModules {
             android.app.NotificationManager nm = (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return false;
             android.app.Notification.Builder b;
-            if (Build.VERSION.SDK_INT >= 26) {
+            if (safeSdkInt() >= 26) {
                 nm.createNotificationChannel(new android.app.NotificationChannel("px_ch", "PrimX", android.app.NotificationManager.IMPORTANCE_DEFAULT));
                 b = new android.app.Notification.Builder(context, "px_ch");
             } else {
