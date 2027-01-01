@@ -151,6 +151,22 @@ public final class PxCoreModules {
     private volatile ServerSocket httpServer;
     private volatile boolean httpServerRunning = false;
     private volatile int httpServerPort = 0;
+    private static final class RouteEntry {
+        final String method;
+        final String[] segs;
+        final Object handler;
+        RouteEntry(String method, String pattern, Object handler) {
+            this.method = method;
+            String clean = (pattern == null || pattern.trim().isEmpty()) ? "/" : pattern.trim();
+            if (!clean.startsWith("/")) clean = "/" + clean;
+            while (clean.length() > 1 && clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+            this.segs = "/".equals(clean) ? new String[0] : clean.substring(1).split("/");
+            this.handler = handler;
+        }
+    }
+    private final List<RouteEntry> httpRoutes = new ArrayList<RouteEntry>();
+    private volatile String httpStaticPrefix = null;
+    private volatile File httpStaticDir = null;
 
     public void setNavBridge(NavBridge bridge) { this.navBridge = bridge; }
     public void setSyncInvoker(SyncInvoker invoker) { this.syncInvoker = invoker; }
@@ -731,7 +747,7 @@ public final class PxCoreModules {
     // ==================== 4. WAL SQLITE DB ====================
 
     private Object dispatchDb(String m, List<Object> a) {
-        if (fastDb.isHybridMethod(m) || dbHelper == null) return fastDb.dispatch(m, a, projectDir);
+        if (fastDb.isHybridMethod(m, a.size()) || dbHelper == null) return fastDb.dispatch(m, a, projectDir);
         if ("rakho".equals(m)) m = "set";
         else if ("lo".equals(m)) m = "get";
         else if ("hai".equals(m)) m = "has";
@@ -1251,11 +1267,72 @@ public final class PxCoreModules {
     // ==================== 7. BUILT-IN HTTP SERVER, REGEX, DT, NAV ====================
 
     private Object dispatchServer(String m, List<Object> a) {
-        if ("start".equals(m) && a.size() >= 2) return Boolean.valueOf(startHttpServer((int) PxVm.toLong(a.get(0)), a.get(1)));
-        if ("stop".equals(m)) { stopHttpServer(); return Boolean.TRUE; }
-        if ("running".equals(m)) return Boolean.valueOf(httpServerRunning);
+        if (("start".equals(m) || "chalu".equals(m)) && !a.isEmpty()) {
+            int port = (int) PxVm.toLong(a.get(0));
+            Object handler = a.size() >= 2 ? a.get(1) : null;
+            return Boolean.valueOf(startHttpServer(port, handler));
+        }
+        if (("route".equals(m) || "rasta".equals(m)) && a.size() >= 3) {
+            addHttpRoute(PxVm.toStr(a.get(0)).trim().toUpperCase(Locale.US), PxVm.toStr(a.get(1)), a.get(2));
+            return Boolean.TRUE;
+        }
+        if ("get".equals(m) && a.size() >= 2) { addHttpRoute("GET", PxVm.toStr(a.get(0)), a.get(1)); return Boolean.TRUE; }
+        if ("post".equals(m) && a.size() >= 2) { addHttpRoute("POST", PxVm.toStr(a.get(0)), a.get(1)); return Boolean.TRUE; }
+        if ("put".equals(m) && a.size() >= 2) { addHttpRoute("PUT", PxVm.toStr(a.get(0)), a.get(1)); return Boolean.TRUE; }
+        if (("del".equals(m) || "delete".equals(m)) && a.size() >= 2) { addHttpRoute("DELETE", PxVm.toStr(a.get(0)), a.get(1)); return Boolean.TRUE; }
+        if (("serveStatic".equals(m) || "files".equals(m)) && a.size() >= 2) {
+            String pref = PxVm.toStr(a.get(0)).trim();
+            if (!pref.startsWith("/")) pref = "/" + pref;
+            while (pref.length() > 1 && pref.endsWith("/")) pref = pref.substring(0, pref.length() - 1);
+            httpStaticPrefix = pref;
+            httpStaticDir = resolveFile(PxVm.toStr(a.get(1)));
+            return Boolean.TRUE;
+        }
+        if ("clearRoutes".equals(m)) {
+            synchronized (httpRoutes) { httpRoutes.clear(); }
+            httpStaticPrefix = null;
+            httpStaticDir = null;
+            return Boolean.TRUE;
+        }
+        if ("stop".equals(m) || "band".equals(m)) { stopHttpServer(); return Boolean.TRUE; }
+        if ("running".equals(m) || "chaluHai".equals(m)) return Boolean.valueOf(httpServerRunning);
         if ("port".equals(m)) return Long.valueOf(httpServerPort);
         if ("ip".equals(m)) return getLocalIpv4();
+        return null;
+    }
+
+    private void addHttpRoute(String method, String pattern, Object handler) {
+        synchronized (httpRoutes) {
+            httpRoutes.add(new RouteEntry(method, pattern, handler));
+        }
+    }
+
+    private RouteEntry matchHttpRoute(String method, String path, PxVm.PxMap paramsOut) {
+        String clean = (path == null || path.isEmpty()) ? "/" : path;
+        while (clean.length() > 1 && clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+        String[] pSegs = "/".equals(clean) ? new String[0] : clean.substring(1).split("/");
+        synchronized (httpRoutes) {
+            for (int i = 0; i < httpRoutes.size(); i++) {
+                RouteEntry re = httpRoutes.get(i);
+                if (!"*".equals(re.method) && !"ANY".equals(re.method) && !re.method.equalsIgnoreCase(method)) continue;
+                if (re.segs.length != pSegs.length) continue;
+                boolean ok = true;
+                PxVm.PxMap captured = new PxVm.PxMap();
+                for (int k = 0; k < re.segs.length; k++) {
+                    String pat = re.segs[k];
+                    if (pat.startsWith(":")) {
+                        captured.put(pat.substring(1), pSegs[k]);
+                    } else if (!pat.equals(pSegs[k])) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    paramsOut.putAll(captured);
+                    return re;
+                }
+            }
+        }
         return null;
     }
 
@@ -1290,7 +1367,7 @@ public final class PxCoreModules {
         }
     }
 
-    private void handleHttpClient(Socket sock, Object handler) {
+    private void handleHttpClient(Socket sock, Object fallbackHandler) {
         try {
             sock.setSoTimeout(10000);
             InputStream is = sock.getInputStream();
@@ -1298,7 +1375,7 @@ public final class PxCoreModules {
             String reqLine = br.readLine();
             if (reqLine == null || reqLine.trim().isEmpty()) return;
             String[] parts = reqLine.split(" ");
-            String method = parts.length > 0 ? parts[0] : "GET";
+            String method = parts.length > 0 ? parts[0].toUpperCase(Locale.US) : "GET";
             String rawPath = parts.length > 1 ? parts[1] : "/";
             String path = rawPath;
             PxVm.PxMap query = new PxVm.PxMap();
@@ -1326,9 +1403,20 @@ public final class PxCoreModules {
                     }
                 }
             }
+            if ("OPTIONS".equals(method)) {
+                String cors = "HTTP/1.1 204 No Content\r\n"
+                        + "Access-Control-Allow-Origin: *\r\n"
+                        + "Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS\r\n"
+                        + "Access-Control-Allow-Headers: Content-Type, Authorization\r\n"
+                        + "Content-Length: 0\r\nConnection: close\r\n\r\n";
+                OutputStream os = sock.getOutputStream();
+                os.write(cors.getBytes("UTF-8"));
+                os.flush();
+                return;
+            }
             StringBuilder bodyBuf = new StringBuilder();
             if (contentLen > 0) {
-                int toRead = Math.min(contentLen, 524288);
+                int toRead = Math.min(contentLen, 1048576);
                 char[] cb = new char[Math.min(4096, toRead)];
                 int rem = toRead;
                 while (rem > 0) {
@@ -1338,20 +1426,61 @@ public final class PxCoreModules {
                     rem -= n;
                 }
             }
+            String bodyStr = bodyBuf.toString();
+            String trimBody = bodyStr.trim();
+            Object parsedJson = (trimBody.startsWith("{") || trimBody.startsWith("[")) ? jsonParse(trimBody) : null;
+
+            PxVm.PxMap params = new PxVm.PxMap();
+            RouteEntry matched = matchHttpRoute(method, path, params);
+
+            // Serve static file if configured and no explicit API route matched
+            if (matched == null && "GET".equals(method) && httpStaticPrefix != null && httpStaticDir != null
+                    && (path.equals(httpStaticPrefix) || path.startsWith(httpStaticPrefix + "/"))) {
+                String rel = path.substring(httpStaticPrefix.length()).replaceAll("^/+", "");
+                if (rel.isEmpty()) rel = "index.html";
+                if (!rel.contains("..")) {
+                    File sf = new File(httpStaticDir, rel);
+                    if (sf.isFile()) {
+                        byte[] raw = fsReadBytes(sf.getAbsolutePath()).data;
+                        String ct = guessMimeType(sf.getName());
+                        String hdr = "HTTP/1.1 200 OK\r\nContent-Type: " + ct
+                                + "\r\nContent-Length: " + raw.length
+                                + "\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n";
+                        OutputStream os = sock.getOutputStream();
+                        os.write(hdr.getBytes("UTF-8"));
+                        os.write(raw);
+                        os.flush();
+                        return;
+                    }
+                }
+            }
+
+            Object targetHandler = (matched != null) ? matched.handler : fallbackHandler;
             PxVm.PxMap req = new PxVm.PxMap();
             req.put("method", method);
             req.put("path", path);
             req.put("rawPath", rawPath);
+            req.put("params", params);
             req.put("query", query);
             req.put("headers", headers);
-            req.put("body", bodyBuf.toString());
+            req.put("body", bodyStr);
+            req.put("json", parsedJson);
             req.put("ip", sock.getInetAddress() != null ? sock.getInetAddress().getHostAddress() : "");
 
-            Object res = null;
-            if (handler instanceof PxVm.PxCallable) {
-                res = ((PxVm.PxCallable) handler).call(Collections.<Object>singletonList(req));
-            } else if (syncInvoker != null && handler != null) {
-                res = syncInvoker.call(PxVm.toStr(handler), req);
+            Object res;
+            if (targetHandler == null) {
+                PxVm.PxMap nf = new PxVm.PxMap();
+                nf.put("status", Long.valueOf(404L));
+                PxVm.PxMap eb = new PxVm.PxMap();
+                eb.put("error", "Route not found: " + method + " " + path);
+                nf.put("body", eb);
+                res = nf;
+            } else if (targetHandler instanceof PxVm.PxCallable) {
+                res = ((PxVm.PxCallable) targetHandler).call(Collections.<Object>singletonList(req));
+            } else if (syncInvoker != null) {
+                res = syncInvoker.call(PxVm.toStr(targetHandler), req);
+            } else {
+                res = "";
             }
 
             int status = 200;
@@ -1379,10 +1508,10 @@ public final class PxCoreModules {
 
             byte[] outBytes = resBody.getBytes("UTF-8");
             String hdr = "HTTP/1.1 " + status + " OK\r\n"
-            + "Content-Type: " + contentType + "\r\n"
-            + "Content-Length: " + outBytes.length + "\r\n"
-            + "Access-Control-Allow-Origin: *\r\n"
-            + "Connection: close\r\n\r\n";
+                    + "Content-Type: " + contentType + "\r\n"
+                    + "Content-Length: " + outBytes.length + "\r\n"
+                    + "Access-Control-Allow-Origin: *\r\n"
+                    + "Connection: close\r\n\r\n";
             OutputStream os = sock.getOutputStream();
             os.write(hdr.getBytes("UTF-8"));
             os.write(outBytes);
@@ -1391,6 +1520,18 @@ public final class PxCoreModules {
         } finally {
             try { sock.close(); } catch (Throwable ignored) {}
         }
+    }
+
+    private static String guessMimeType(String name) {
+        String l = name == null ? "" : name.toLowerCase(Locale.US);
+        if (l.endsWith(".html") || l.endsWith(".htm")) return "text/html; charset=UTF-8";
+        if (l.endsWith(".css")) return "text/css; charset=UTF-8";
+        if (l.endsWith(".js")) return "application/javascript; charset=UTF-8";
+        if (l.endsWith(".json")) return "application/json; charset=UTF-8";
+        if (l.endsWith(".svg")) return "image/svg+xml";
+        if (l.endsWith(".png")) return "image/png";
+        if (l.endsWith(".jpg") || l.endsWith(".jpeg")) return "image/jpeg";
+        return "application/octet-stream";
     }
 
     private synchronized void stopHttpServer() {
