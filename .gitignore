@@ -1,2 +1,12 @@
-build/
+*.apk
+*.dex
 *.pxb
+*.bak
+*.class
+*.tmp
+*.log
+build/
+cloud_out/
+demo_build/
+out_*/
+sources.txt
