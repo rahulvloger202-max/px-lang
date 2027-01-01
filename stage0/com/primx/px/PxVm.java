@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import com.primx.px.runtime.*;
 
 public final class PxVm {
 
@@ -940,8 +941,13 @@ public final class PxVm {
         if (call.callee instanceof PxAst.IdentExpr) {
             String fnName = ((PxAst.IdentExpr) call.callee).name;
             List<Object> posArgs = evalPositional(call.args, sc, env);
-            if ("print".equals(fnName) || "show".equals(fnName) || "dikhao".equals(fnName) || "likho".equals(fnName) || "bolo".equals(fnName)) {
-                String msg = posArgs.isEmpty() ? "" : toStr(posArgs.get(0));
+            if ("print".equals(fnName) || "show".equals(fnName) || "dikhao".equals(fnName) || "likho".equals(fnName) || "bolo".equals(fnName) || "bol".equals(fnName)) {
+                StringBuilder msb = new StringBuilder();
+                for (int pi = 0; pi < posArgs.size(); pi++) {
+                    if (pi > 0) msb.append(' ');
+                    msb.append(toStr(posArgs.get(pi)));
+                }
+                String msg = msb.toString();
                 if (host != null) host.onPrint(msg);
                 return null;
             }
