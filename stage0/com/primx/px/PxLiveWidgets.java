@@ -66,11 +66,21 @@ public final class PxLiveWidgets {
         } else if (!s.startsWith("#") && (s.length() == 6 || s.length() == 8) && s.matches("[0-9a-fA-F]+")) {
             s = "#" + s;
         }
+        if (s.startsWith("#")) {
+            String h = s.substring(1);
+            try {
+                if (h.length() == 6) return (int) (0xFF000000L | Long.parseLong(h, 16));
+                if (h.length() == 8) return (int) Long.parseLong(h, 16);
+            } catch (Throwable ignored) {}
+        }
         try { return Color.parseColor(s); } catch (Throwable t) { return def; }
     }
 
     public static boolean isLightColor(int color) {
-        double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0;
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        double lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0;
         return lum > 0.55;
     }
 
