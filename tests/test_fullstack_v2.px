@@ -20,7 +20,7 @@ kaam handleSearch(req):
     wapas ["ok": true, "best": khata.yaadDhundo("kb", j["q"], 1)]
 
 dikhao "=== 1. Indexed DB (5,000 Rows + O(1) Index + Update + Sort/Limit) ==="
-khata.kholo("/storage/emulated/0/PX-lang/tests/tmp_prod.pxdb")
+khata.kholo("tests/tmp_prod.pxdb")
 khata.soochiBanao("users", "uid")
 
 rakh t0 = tantra.samay()
