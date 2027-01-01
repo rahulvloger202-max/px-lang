@@ -1,0 +1,27 @@
+console "px-step-tools"
+use cli
+use str
+
+let coreDir = "/storage/emulated/0/PX-lang/tools/px_core"
+let mode = cli.arg(0, "list")
+let target = cli.arg(1, "")
+
+if mode == "list"
+  let items = file.list(coreDir)
+  let i = 0
+  while i < len(items)
+    let f = items[i]
+    if endsWith(f, ".px")
+      print "  .px source : " + coreDir + "/" + f
+    i += 1
+elif mode == "tool" and target != ""
+  let p = endsWith(target, ".px") ? target : (coreDir + "/" + target + ".px")
+  let parts = str.split(p, "/")
+  let base = parts[len(parts) - 1]
+  let nm = endsWith(base, ".px") ? substr(base, 0, len(base) - 3) : base
+  print trim(sys.run("pxc tool \"" + p + "\" \"" + nm + "\""))
+elif mode == "apk" and target != ""
+  let outApk = cli.arg(2, substr(target, 0, len(target) - 3) + ".apk")
+  print trim(sys.run("px-apk \"" + target + "\" \"" + outApk + "\""))
+else
+  print "Usage: px-step-tools <list | tool <name_or_file.px> | apk <file.px> [out.apk]>"
