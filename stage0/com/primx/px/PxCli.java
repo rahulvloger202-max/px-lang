@@ -11,6 +11,9 @@ import java.util.Locale;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.Map;
+import com.primx.px.bytecode.*;
+import com.primx.px.dex.*;
+import com.primx.px.codegen.*;
 
 public final class PxCli {
 
@@ -36,6 +39,20 @@ public final class PxCli {
         }
         if ("selfcheck".equals(cmd)) {
             runSelfCheck();
+            return;
+        }
+        File directFile = new File(args[0]);
+        if (directFile.isFile() && (cmd.endsWith(".px") || cmd.endsWith(".pxb"))) {
+            List<String> extraArgs = new ArrayList<String>();
+            for (int i = 1; i < args.length; i++) extraArgs.add(args[i]);
+            PxCoreModules.cliArgs = extraArgs;
+            if (cmd.endsWith(".pxb")) {
+                PxVm.RunResult r = PxBytecodeVm.runBytes(null, readBytes(directFile), directFile.getParentFile(), stdOut());
+                if (!r.ok) System.exit(1);
+            } else {
+                PxVm.RunResult r = PxVm.runConsole(null, readUtf8(directFile), directFile.getParentFile(), stdOut());
+                if (!r.ok) System.exit(1);
+            }
             return;
         }
         if (args.length < 2) {
@@ -150,6 +167,7 @@ public final class PxCli {
             System.out.println(cr.message);
             if (cr.success && cr.exportDir != null) {
                 File apkOut = new File(cr.exportDir, "apk/app.apk");
+                if (apkOut.getParentFile() != null) apkOut.getParentFile().mkdirs();
                 PxProjectCompiler.PackResult pr = PxProjectCompiler.packDirectDexApk(null, inFile, apkOut);
                 System.out.println("[APK] " + pr.message);
             }
@@ -284,7 +302,7 @@ public final class PxCli {
     }
 
     private static boolean isBlockHeader(String tr) {
-        return tr.endsWith(":") || tr.startsWith("fn ") || tr.startsWith("kaam ")
+        return tr.endsWith(":") || tr.startsWith("fn ") || tr.startsWith("def ") || tr.startsWith("kaam ")
                 || tr.startsWith("if ") || tr.startsWith("agar ")
                 || tr.startsWith("for ") || tr.startsWith("har ")
                 || tr.startsWith("while ") || tr.startsWith("jabtak ")
@@ -369,7 +387,7 @@ public final class PxCli {
                 outBin.getName() + "_px_tmp.cpp");
         writeBytes(cppTmp, PxCppCodeGen.generateStandaloneCpp(an).getBytes(StandardCharsets.UTF_8));
         try {
-            ProcessBuilder pb = new ProcessBuilder(cxx, "-std=c++17", "-O2", "-pthread",
+            ProcessBuilder pb = new ProcessBuilder(cxx, "-std=c++17", "-O3", "-ffast-math", "-funroll-loops", "-pthread",
                     cppTmp.getAbsolutePath(), "-o", outBin.getAbsolutePath());
             pb.redirectErrorStream(true);
             Process p = pb.start();
@@ -424,11 +442,6 @@ public final class PxCli {
             + "consts = []\n"
             + "ops = []\n\n"
             + "fn addConst(tag, val)\n"
-            + "  let i = 0\n"
-            + "  while i < len(consts)\n"
-            + "    let c = consts[i]\n"
-            + "    if c[\"tag\"] == tag and c[\"val\"] == val: return i\n"
-            + "    i += 1\n"
             + "  let idx = len(consts)\n"
             + "  consts.add([\"tag\": tag, \"val\": val])\n"
             + "  return idx\n\n"
