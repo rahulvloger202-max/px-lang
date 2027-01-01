@@ -19,7 +19,7 @@ final class PxCppRuntime {
           .append("#include <string>\n#include <vector>\n#include <map>\n#include <memory>\n#include <functional>\n")
           .append("#include <cstdint>\n#include <chrono>\n#include <ctime>\n#include <thread>\n#include <future>\n")
           .append("#include <mutex>\n#include <atomic>\n#include <random>\n#include <regex>\n#include <filesystem>\n")
-          .append("#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n#include <stdexcept>\n")
+          .append("#include <cstdio>\n#include <cstdlib>\n#include <cstring>\n#include <cctype>\n#include <stdexcept>\n")
           .append("#if !defined(__EMSCRIPTEN__)\n")
           .append("#ifdef _WIN32\n#include <winsock2.h>\n#include <ws2tcpip.h>\n#pragma comment(lib, \"ws2_32.lib\")\n")
           .append("#define PX_SOCK SOCKET\n#define PX_BAD_SOCK INVALID_SOCKET\n#define PX_CLOSE(s) closesocket(s)\n")
@@ -175,7 +175,7 @@ final class PxCppRuntime {
 
     private static void appendSocketsAndServer(StringBuilder sb) {
         sb.append("#if !defined(__EMSCRIPTEN__)\n")
-          .append("static void px_net_init() { #ifdef _WIN32\n static bool ok = false; if (!ok) { WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); ok = true; } \n#endif\n }\n")
+          .append("static void px_net_init() {\n#ifdef _WIN32\n static bool ok = false; if (!ok) { WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd); ok = true; }\n#endif\n}\n")
           .append("static std::string px_sock_resolve(const std::string& host) {\n")
           .append("    px_net_init(); struct addrinfo hints{}, *res = nullptr; hints.ai_family = AF_INET; hints.ai_socktype = SOCK_STREAM;\n")
           .append("    if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res) return \"\";\n")
@@ -255,7 +255,7 @@ final class PxCppRuntime {
           .append("    if (n == \"toDec\" || n == \"dashamlav\") return PxVal(a.empty() ? 0.0 : a[0].toDbl());\n")
           .append("    if (n == \"toText\" || n == \"shabd\") return PxVal(a.empty() ? std::string(\"\") : a[0].toStr());\n")
           .append("    if (n == \"toFlag\") return PxVal(!a.empty() && a[0].toBool());\n")
-          .append("    if (n == \"abs\") return a.empty() ? PxVal((int64_t)0) : (a[0].k == PxVal::K_DBL ? PxVal(std::fabs(a[0].toDbl())) : PxVal(std::llabs(a[0].toInt())));\n")
+          .append("    if (n == \"abs\") return a.empty() ? PxVal((int64_t)0) : (a[0].k == PxVal::K_DBL ? PxVal(std::fabs(a[0].toDbl())) : PxVal((int64_t)std::llabs(a[0].toInt())));\n")
           .append("    if (n == \"sqrt\" || n == \"vargmool\") return PxVal(std::sqrt(std::max(0.0, a.empty() ? 0.0 : a[0].toDbl())));\n")
           .append("    if (n == \"pow\") return PxVal(std::pow(a.size() > 0 ? a[0].toDbl() : 0.0, a.size() > 1 ? a[1].toDbl() : 1.0));\n")
           .append("    if (n == \"min\") return PxVal(std::min(a.size() > 0 ? a[0].toInt() : 0, a.size() > 1 ? a[1].toInt() : 0));\n")
