@@ -1,0 +1,28 @@
+console "px-new"
+ESC = chr(27)
+use cli
+use str
+
+let kind = lower(cli.arg(0, "app"))
+let name = cli.arg(1, "MyPxApp")
+let dir = file.cwd() + "/" + name
+file.mkdir(dir)
+let mainF = dir + "/main.px"
+let code = ""
+
+if kind == "tool" or kind == "cli"
+  code = "console \"" + name + "\"\nuse cli\n\nlet who = cli.arg(0, \"World\")\nprint \"Hello from " + name + ", \" + who + \"!\"\n"
+elif kind == "web"
+  code = "web \"" + name + "\"\n  theme: dark\n\ncount = 0\n\nscreen Home\n  topbar\n    text \"" + name + "\" bold=true\n  card\n    text \"Clicks: \" + toText(count) size=18 bold=true\n    button \"Tap Me\" on tap: count += 1\n"
+elif kind == "console"
+  code = "console \"" + name + "\"\n\nsum = 0\nfor i in 1..10\n  sum += i\nprint \"" + name + " Sum 1..10 = \" + toText(sum)\n"
+else
+  let pkg = "com.px." + lower(name)
+  code = "app \"" + name + "\"\n  package: " + pkg + "\n  theme: dark\n\ncount = 0\n\nfn addOne\n  count += 1\n\nscreen Main\n  topbar\n    text \"" + name + "\" bold=true\n  card\n    text \"Count: \" + toText(count) size=22 bold=true color=#79C0FF\n    button \"+1 Tap\" on tap: addOne\n"
+
+file.write(mainF, code)
+print ESC + "[1;32m[px-new] Created " + kind + " project:" + ESC + "[0m " + mainF
+if kind == "app"
+  print "Build APK: px-apk " + mainF
+elif kind == "tool" or kind == "cli"
+  print "Install  : pxc tool " + mainF + " " + lower(name)
