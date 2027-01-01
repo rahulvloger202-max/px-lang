@@ -56,11 +56,17 @@ public final class PxCoreUiBridge {
     private interface ObjTask { Object run(); }
 
     private static volatile Handler MAIN = null;
+    private static boolean isMainThread() {
+        try { return isMainThread(); }
+        catch (Throwable ignored) { return true; }
+    }
     private static Handler getMain() {
         Handler h = MAIN;
         if (h != null) return h;
-        Looper lp = Looper.getMainLooper();
-        if (lp != null) { h = new Handler(lp); MAIN = h; }
+        try {
+            Looper lp = Looper.getMainLooper();
+            if (lp != null) { h = new Handler(lp); MAIN = h; }
+        } catch (Throwable ignored) {}
         return h;
     }
     private static void postMain(Runnable r) {
@@ -336,7 +342,7 @@ public final class PxCoreUiBridge {
 
     @SuppressWarnings("deprecation")
     public String pickFromActivity(final String mode, final String mime) {
-        if (!(context instanceof Activity) || Looper.myLooper() == Looper.getMainLooper()) return "";
+        if (!(context instanceof Activity) || isMainThread()) return "";
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicReference<String> res = new AtomicReference<String>("");
         postMain(new Runnable() {
@@ -364,11 +370,11 @@ public final class PxCoreUiBridge {
         return res.get();
     }
 
-    public boolean dlgClose() { postMain(new Runnable() { @Override public void run() { dlgCloseNow(); } }); return true; }
+    public boolean dlgClose() { if (activeDialog == null) return true; postMain(new Runnable() { @Override public void run() { dlgCloseNow(); } }); return true; }
     private void dlgCloseNow() { Dialog d = activeDialog; activeDialog = null; if (d != null) try { if (d.isShowing()) d.dismiss(); } catch (Throwable ignored) {} }
 
     private <T> T dlgBlocking(final T fallback, final DlgLauncher<T> launcher) {
-        if (Looper.myLooper() == Looper.getMainLooper()) return fallback;
+        if (isMainThread()) return fallback;
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicReference<T> res = new AtomicReference<T>(fallback);
         postMain(new Runnable() {
@@ -606,7 +612,7 @@ public final class PxCoreUiBridge {
                     } catch (Throwable e) { throw new RuntimeException(rootMsg(e)); }
                 }
             };
-            return (ui && Looper.myLooper() != Looper.getMainLooper()) ? runUiSync(t) : t.run();
+            return (ui && !isMainThread()) ? runUiSync(t) : t.run();
         } catch (Throwable t) { throw new RuntimeException("android.new(" + clsName + ") failed: " + rootMsg(t)); }
     }
 
@@ -620,7 +626,7 @@ public final class PxCoreUiBridge {
         boolean ui = target instanceof View || target instanceof Dialog || target instanceof Window
                 || target instanceof AlertDialog.Builder || target instanceof PopupWindow || target instanceof Toast;
         ObjTask t = new ObjTask() { @Override public Object run() { return invokeDirect(target.getClass(), target, mName, args); } };
-        return (ui && Looper.myLooper() != Looper.getMainLooper()) ? runUiSync(t) : t.run();
+        return (ui && !isMainThread()) ? runUiSync(t) : t.run();
     }
 
     private static Object invokeDirect(Class<?> cls, Object target, String mName, Object[] args) {
@@ -707,7 +713,7 @@ public final class PxCoreUiBridge {
     }
 
     private static Object runUiSync(final ObjTask task) {
-        if (Looper.myLooper() == Looper.getMainLooper()) return task.run();
+        if (isMainThread()) return task.run();
         final AtomicReference<Object> out = new AtomicReference<Object>();
         final AtomicReference<Throwable> err = new AtomicReference<Throwable>();
         final CountDownLatch l = new CountDownLatch(1);
