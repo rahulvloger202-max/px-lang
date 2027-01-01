@@ -1,0 +1,44 @@
+console "px-grep"
+ESC = chr(27)
+use cli
+use str
+
+let pat = cli.arg(0, "")
+let target = cli.arg(1, file.cwd())
+if pat == ""
+  print "Usage: px-grep <pattern> [file_or_dir]"
+  sys.exit(1)
+
+hits = 0
+
+fn searchFile(fp, q)
+  let txt = file.read(fp)
+  let ls = str.lines(txt)
+  let i = 0
+  while i < len(ls)
+    let ln = ls[i]
+    if str.contains(ln, q)
+      print "" + ESC + "[35m" + fp + "" + ESC + "[0m:" + ESC + "[33m" + toText(i + 1) + "" + ESC + "[0m: " + trim(ln)
+      hits += 1
+    i += 1
+
+fn searchDir(dir, q, depth)
+  if depth > 6: return
+  let items = file.list(dir)
+  let i = 0
+  while i < len(items)
+    let nm = items[i]
+    if not startsWith(nm, ".") and nm != "build"
+      let full = dir + "/" + nm
+      if file.isDir(full)
+        searchDir(full, q, depth + 1)
+      elif file.size(full) < 500000
+        searchFile(full, q)
+    i += 1
+
+if file.isDir(target)
+  searchDir(target, pat, 0)
+else
+  searchFile(target, pat)
+
+print "" + ESC + "[36m[px-grep] " + toText(hits) + " match(es)" + ESC + "[0m"
