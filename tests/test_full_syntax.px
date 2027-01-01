@@ -1,0 +1,32 @@
+ai "PX Unified Syntax Test"
+
+lao dimag
+lao khata
+
+@fast
+kaam tezSquareSum(n: i64) -> i64 {
+    rakh total: i64 = 0
+    rakh i: i64 = 1
+    jab i <= n {
+        total += i ** 2
+        i++
+    }
+    lautao total
+}
+
+func checkSign(x: i64) -> str {
+    agar x > 0 { lautao "Positive" }
+    nahito x < 0 { lautao "Negative" }
+    warna { lautao "Zero" }
+}
+
+kaam futureHook() {
+    chhodo
+}
+
+pakka ans: i64 = tezSquareSum(10)
+dikhao "SquareSum(10) = " + shabd(ans) + " | 2**10 = " + shabd(2 ** 10)
+dikhao "Sign(-5) = " + checkSign(-5) + " | Sign(7) = " + checkSign(7)
+
+rakh W: tensor<f32> = dimag.andaza(4, 4, 1.0, 9)
+dikhao "Tensor<f32> shape = " + shabd(dimag.aakar(W))
