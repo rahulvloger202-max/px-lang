@@ -10,6 +10,7 @@ final class PxCppRuntime {
         appendJsonCryptoDb(sb);
         appendSocketsAndServer(sb);
         PxCppAiDbRuntime.appendNativeAiAndDb(sb);
+        PxCppLlmRuntime.appendNativeLlmAndDbV2(sb);
         appendBuiltinsAndModules(sb);
     }
 
@@ -24,14 +25,14 @@ final class PxCppRuntime {
           .append("#define PX_SOCK SOCKET\n#define PX_BAD_SOCK INVALID_SOCKET\n#define PX_CLOSE(s) closesocket(s)\n")
           .append("#else\n#include <sys/types.h>\n#include <sys/socket.h>\n#include <netdb.h>\n#include <arpa/inet.h>\n#include <unistd.h>\n")
           .append("#define PX_SOCK int\n#define PX_BAD_SOCK (-1)\n#define PX_CLOSE(s) ::close(s)\n#endif\n#endif\n\n")
-          .append("namespace fs = std::filesystem;\nstruct PxTaskBox; struct PxTensor; struct PxMlp;\n")
+          .append("namespace fs = std::filesystem;\nstruct PxTaskBox; struct PxTensor; struct PxMlp; struct PxMiniLlm;\n")
           .append("struct PxVal {\n")
-          .append("    enum Kind { K_NULL, K_INT, K_DBL, K_BOOL, K_STR, K_LIST, K_MAP, K_FN, K_TASK, K_TENSOR, K_MLP };\n")
+          .append("    enum Kind { K_NULL, K_INT, K_DBL, K_BOOL, K_STR, K_LIST, K_MAP, K_FN, K_TASK, K_TENSOR, K_MLP, K_LLM };\n")
           .append("    Kind k = K_NULL; int64_t iv = 0; double dv = 0.0; bool bv = false; std::string sv;\n")
           .append("    std::shared_ptr<std::vector<PxVal>> lv;\n")
           .append("    std::shared_ptr<std::map<std::string, PxVal>> mv;\n")
           .append("    std::function<PxVal(const std::vector<PxVal>&)> fv;\n")
-          .append("    std::shared_ptr<PxTaskBox> tv;\n std::shared_ptr<PxTensor> tsv;\n std::shared_ptr<PxMlp> mlpv;\n")
+          .append("    std::shared_ptr<PxTaskBox> tv;\n std::shared_ptr<PxTensor> tsv;\n std::shared_ptr<PxMlp> mlpv;\n std::shared_ptr<PxMiniLlm> llmv;\n")
           .append("    PxVal() = default;\n")
           .append("    PxVal(int64_t x) : k(K_INT), iv(x) {}\n")
           .append("    PxVal(int x) : k(K_INT), iv(x) {}\n")
@@ -58,7 +59,7 @@ final class PxCppRuntime {
           .append("        if (k == K_DBL) { std::ostringstream o; o << dv; return o.str(); }\n")
           .append("        if (k == K_LIST) { std::string s = \"[\"; for (size_t i = 0; i < lv->size(); ++i) { if (i) s += \", \"; s += (*lv)[i].toStr(); } return s + \"]\"; }\n")
           .append("        if (k == K_MAP) { std::string s = \"{\"; size_t i = 0; for (auto& kv : *mv) { if (i++) s += \", \"; s += kv.first + \"=\" + kv.second.toStr(); } return s + \"}\"; }\n")
-          .append("        if (k == K_TENSOR) return \"<tensor>\"; if (k == K_MLP) return \"<mlp>\"; return k == K_TASK ? \"<task>\" : \"<fn>\";\n    }\n")
+          .append("        if (k == K_TENSOR) return \"<tensor>\"; if (k == K_MLP) return \"<mlp>\"; if (k == K_LLM) return \"<llm>\"; return k == K_TASK ? \"<task>\" : \"<fn>\";\n    }\n")
           .append("    PxVal getProp(const std::string& p) const {\n")
           .append("        if (k == K_MAP && mv) { auto it = mv->find(p); if (it != mv->end()) return it->second; if (p == \"len\" || p == \"size\" || p == \"lambai\") return PxVal((int64_t)mv->size()); if (p == \"empty\" || p == \"khali\") return PxVal(mv->empty()); }\n")
           .append("        if (k == K_LIST && lv) { if (p == \"len\" || p == \"size\" || p == \"lambai\" || p == \"ginti\") return PxVal((int64_t)lv->size()); if (p == \"empty\" || p == \"khali\") return PxVal(lv->empty()); if (p == \"first\" || p == \"pehla\") return lv->empty() ? PxVal() : lv->front(); if (p == \"last\" || p == \"aakhiri\") return lv->empty() ? PxVal() : lv->back(); }\n")
@@ -289,7 +290,7 @@ final class PxCppRuntime {
           .append("    if (n == \"isInstance\" && a.size() >= 2) return PxVal(a[0].k == PxVal::K_MAP && a[0].mv && a[0].mv->count(\"__cls\") && (*a[0].mv)[\"__cls\"].toStr() == a[1].toStr());\n")
           .append("    if (n == \"ord\") { std::string s = a.empty() ? \"\" : a[0].toStr(); return PxVal(s.empty() ? (int64_t)0 : (int64_t)(unsigned char)s[0]); }\n")
           .append("    if (n == \"chr\") return PxVal(std::string(1, (char)(a.empty() ? 0 : a[0].toInt())));\n")
-          .append("    if (n == \"type\" || n == \"prakar\") { if (a.empty() || a[0].k == PxVal::K_NULL) return PxVal(\"null\"); static const char* ts[] = {\"null\",\"num\",\"dec\",\"flag\",\"text\",\"list\",\"map\",\"fn\",\"task\",\"tensor\",\"mlp\"}; return PxVal(ts[a[0].k]); }\n")
+          .append("    if (n == \"type\" || n == \"prakar\") { if (a.empty() || a[0].k == PxVal::K_NULL) return PxVal(\"null\"); static const char* ts[] = {\"null\",\"num\",\"dec\",\"flag\",\"text\",\"list\",\"map\",\"fn\",\"task\",\"tensor\",\"mlp\",\"llm\"}; return PxVal(ts[a[0].k]); }\n")
           .append("    return PxVal();\n}\n")
           .append("static PxVal px_call_method(PxVal obj, std::string m, const std::vector<PxVal>& a) {\n")
           .append("    if (obj.k == PxVal::K_TASK && obj.tv) { if (m == \"wait\" || m == \"get\" || m == \"result\") return obj.tv->fut.get(); return PxVal(); }\n")
@@ -333,7 +334,7 @@ final class PxCppRuntime {
           .append("    if (obj.k == PxVal::K_STR) { std::vector<PxVal> sa = {obj}; sa.insert(sa.end(), a.begin(), a.end()); return px_builtin(m, sa); }\n")
           .append("    return PxVal();\n}\n")
           .append("static PxVal px_mod(const std::string& mod, const std::string& m, const std::vector<PxVal>& a) {\n")
-          .append("    if (mod == \"ai\" || mod == \"dimag\") { bool _h = false; return px_mod_ai(m, a, _h); }\n if (mod == \"db\" || mod == \"khata\") return px_mod_fastdb(m, a);\n if (mod == \"ml\" || mod == \"vec\") { bool _h = false; PxVal _r = px_mod_ai(m, a, _h); if (_h) return _r; }\n if (mod == \"json\") {\n")
+          .append("    if (mod == \"ai\" || mod == \"dimag\") { bool _h = false; PxVal _lr = px_mod_llm(m, a, _h); if (_h) return _lr; return px_mod_ai(m, a, _h); }\n if (mod == \"db\" || mod == \"khata\") return px_mod_fastdb_v2(m, a);\n if (mod == \"ml\" || mod == \"vec\") { bool _h = false; PxVal _r = px_mod_ai(m, a, _h); if (_h) return _r; }\n if (mod == \"json\") {\n")
           .append("        if ((m == \"parse\" || m == \"padho\") && !a.empty()) return px_json_parse(a[0].toStr());\n")
           .append("        if ((m == \"stringify\" || m == \"encode\" || m == \"likho\") && !a.empty()) return PxVal(px_json_str(a[0]));\n    }\n")
           .append("    if (mod == \"db\" || mod == \"khata\") {\n")
