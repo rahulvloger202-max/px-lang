@@ -28,7 +28,7 @@ dikhao "Generated 2 -> " + out2
 
 dikhao ""
 dikhao "=== 3. Binary .pxlm Save & Reload Check ==="
-rakh pxlmPath = "/storage/emulated/0/PX-lang/tests/tmp_mini.pxlm"
+rakh pxlmPath = "tests/tmp_mini.pxlm"
 dimag.bhashaBachao(llm, pxlmPath)
 rakh loaded = dimag.bhashaKholo(pxlmPath)
 dikhao "Reloaded Gen -> " + dimag.likho(loaded, "PX seva ", 24, 0.0)
