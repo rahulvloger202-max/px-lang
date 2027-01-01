@@ -91,6 +91,20 @@ public final class PxParser {
                         consumeLineEnd();
                         topStmts.add(st);
                     }
+                } else if (check(PxToken.Type.AT)) {
+                    List<String> decs = parseDecorators();
+                    boolean decNative = hasNativeDecorator(decs);
+                    boolean decShared = match(PxToken.Type.KW_SHARE);
+                    if (match(PxToken.Type.KW_NATIVE)) decNative = true;
+                    if (check(PxToken.Type.KW_FN)) {
+                        functions.add(parseFunction(decNative, decShared));
+                    } else if (check(PxToken.Type.KW_CLASS)) {
+                        classes.add(parseClass(false, decShared));
+                    } else if (check(PxToken.Type.KW_STRUCT)) {
+                        classes.add(parseClass(true, decShared));
+                    } else {
+                        topStmts.add(parseStatement());
+                    }
                 } else if (check(PxToken.Type.KW_CLASS)) {
                     classes.add(parseClass(false, false));
                 } else if (check(PxToken.Type.KW_STRUCT)) {
@@ -303,7 +317,14 @@ public final class PxParser {
             while (!check(PxToken.Type.DEDENT) && !isAtEnd()) {
                 int before = pos;
                 try {
-                    if (check(PxToken.Type.KW_NATIVE)) {
+                    if (check(PxToken.Type.AT)) {
+                        List<String> decs = parseDecorators();
+                        boolean decNative = hasNativeDecorator(decs);
+                        boolean decShared = match(PxToken.Type.KW_SHARE);
+                        if (match(PxToken.Type.KW_NATIVE)) decNative = true;
+                        if (check(PxToken.Type.KW_FN)) methods.add(parseFunction(decNative, decShared));
+                        else fields.add(parseFieldDecl());
+                    } else if (check(PxToken.Type.KW_NATIVE)) {
                         advance();
                         methods.add(parseFunction(true, false));
                     } else if (check(PxToken.Type.KW_FN)) {
@@ -345,15 +366,12 @@ public final class PxParser {
         String ft = null;
         PxAst.Expr defVal = null;
         if (match(PxToken.Type.COLON)) {
-            if (check(PxToken.Type.IDENTIFIER) && (peekNext().type == PxToken.Type.ASSIGN
-            || peekNext().type == PxToken.Type.NEWLINE || peekNext().type == PxToken.Type.DEDENT
-            || peekNext().type == PxToken.Type.EOF)) {
+            if ((check(PxToken.Type.IDENTIFIER) || peek().isKeyword()) && (isTypeWithAssignStart()
+                    || peekNext().type == PxToken.Type.NEWLINE || peekNext().type == PxToken.Type.DEDENT
+                    || peekNext().type == PxToken.Type.EOF || peekNext().type == PxToken.Type.LT)) {
                 String c = peek().value;
-                if ("num".equals(c) || "int".equals(c) || "dec".equals(c) || "double".equals(c)
-                || "text".equals(c) || "string".equals(c) || "flag".equals(c) || "bool".equals(c)
-                || "list".equals(c) || "map".equals(c) || "any".equals(c)
-                || peekNext().type == PxToken.Type.ASSIGN) {
-                    ft = consumeName("Field type naam chahiye");
+                if (isKnownTypeWord(c) || isTypeWithAssignStart()) {
+                    ft = parseTypeName("Field type naam chahiye");
                     if (match(PxToken.Type.ASSIGN)) defVal = parseExpr(0);
                 } else {
                     defVal = parseExpr(0);
@@ -376,7 +394,7 @@ public final class PxParser {
             if (!check(PxToken.Type.RPAREN)) {
                 do {
                     PxToken pn = consume(PxToken.Type.IDENTIFIER, "Parameter naam chahiye");
-                    String pt = match(PxToken.Type.COLON) ? consumeName("Type naam chahiye") : null;
+                    String pt = match(PxToken.Type.COLON) ? parseTypeName("Type naam chahiye") : null;
                     PxAst.Expr defVal = match(PxToken.Type.ASSIGN) ? parseExpr(0) : null;
                     params.add(new PxAst.Param(pn.value, pt, defVal, PxAst.Span.from(pn)));
                 } while (match(PxToken.Type.COMMA) || (!check(PxToken.Type.RPAREN) && check(PxToken.Type.IDENTIFIER)));
@@ -390,7 +408,7 @@ public final class PxParser {
                 match(PxToken.Type.COMMA);
             }
         }
-        String retType = match(PxToken.Type.ARROW) ? consumeName("Return type chahiye") : null;
+        String retType = match(PxToken.Type.ARROW) ? parseTypeName("Return type chahiye") : null;
         consumeBlockColon("Function header ke baad ':' ya nayi line lagao");
         return new PxAst.FunctionDecl(isNative, isShared, name.value, params, retType, parseBlock(), PxAst.Span.from(kw));
     }
@@ -829,6 +847,11 @@ public final class PxParser {
         }
         if (check(PxToken.Type.KW_BREAK)) return new PxAst.BreakStmt(PxAst.Span.from(advance()));
         if (check(PxToken.Type.KW_CONTINUE)) return new PxAst.ContinueStmt(PxAst.Span.from(advance()));
+        if (check(PxToken.Type.IDENTIFIER) && ("pass".equals(peek().value) || "chhodo".equals(peek().value))
+                && (peekNext().type == PxToken.Type.NEWLINE || peekNext().type == PxToken.Type.DEDENT || peekNext().type == PxToken.Type.EOF)) {
+            PxToken pt = advance();
+            return new PxAst.ExprStmt(new PxAst.LiteralExpr(null, PxAst.Span.from(pt)), PxAst.Span.from(pt));
+        }
         if (check(PxToken.Type.KW_LET)) {
             PxToken kw = advance();
             PxToken vn = consume(PxToken.Type.IDENTIFIER, "Variable ka naam chahiye");
@@ -836,8 +859,8 @@ public final class PxParser {
             String typeHint = null;
             PxAst.Expr rhs;
             if (match(PxToken.Type.COLON)) {
-                if (check(PxToken.Type.IDENTIFIER) && peekNext().type == PxToken.Type.ASSIGN) {
-                    typeHint = consumeName("Type naam chahiye");
+                if (isTypeWithAssignStart()) {
+                    typeHint = parseTypeName("Type naam chahiye");
                     consume(PxToken.Type.ASSIGN, "'=' expected");
                     rhs = parseExpr(0);
                 } else {
@@ -855,7 +878,7 @@ public final class PxParser {
         if ((left instanceof PxAst.IdentExpr || left instanceof PxAst.MemberExpr || left instanceof PxAst.IndexExpr)
         && match(PxToken.Type.COLON)) {
             if (left instanceof PxAst.IdentExpr && check(PxToken.Type.IDENTIFIER) && peekNext().type == PxToken.Type.ASSIGN) {
-                String typeHint = consumeName("Type naam chahiye");
+                String typeHint = parseTypeName("Type naam chahiye");
                 consume(PxToken.Type.ASSIGN, "'=' expected");
                 return new PxAst.AssignStmt(left, typeHint, parseExpr(0), isShared, left.span);
             }
@@ -870,6 +893,13 @@ public final class PxParser {
             PxToken opTok = previous();
             checkAssignable(left, opTok);
             PxAst.Expr rhs = new PxAst.BinaryExpr(left, compOp, parseExpr(0), PxAst.Span.from(opTok));
+            return new PxAst.AssignStmt(left, null, rhs, isShared, left.span);
+        }
+        if (match(PxToken.Type.INC) || match(PxToken.Type.DEC)) {
+            PxToken opTok = previous();
+            checkAssignable(left, opTok);
+            PxToken.Type bin = (opTok.type == PxToken.Type.INC) ? PxToken.Type.PLUS : PxToken.Type.MINUS;
+            PxAst.Expr rhs = new PxAst.BinaryExpr(left, bin, new PxAst.LiteralExpr(Long.valueOf(1L), PxAst.Span.from(opTok)), PxAst.Span.from(opTok));
             return new PxAst.AssignStmt(left, null, rhs, isShared, left.span);
         }
         if ((left instanceof PxAst.IdentExpr || left instanceof PxAst.MemberExpr) && isBareArgStart()) {
@@ -958,10 +988,17 @@ public final class PxParser {
             if (prec <= minPrec) break;
             PxToken op = advance();
             PxToken.Type actualOp = wordOp != null ? wordOp : op.type;
-            PxAst.Expr right = parseExpr(prec);
-            left = (actualOp == PxToken.Type.RANGE)
-            ? new PxAst.RangeExpr(left, right, PxAst.Span.from(op))
-            : new PxAst.BinaryExpr(left, actualOp, right, PxAst.Span.from(op));
+            PxAst.Expr right = parseExpr(actualOp == PxToken.Type.POW ? prec - 1 : prec);
+            if (actualOp == PxToken.Type.POW) {
+                List<PxAst.CallArg> pargs = new ArrayList<PxAst.CallArg>(2);
+                pargs.add(new PxAst.CallArg(null, left, left.span));
+                pargs.add(new PxAst.CallArg(null, right, right.span));
+                left = new PxAst.CallExpr(new PxAst.IdentExpr("pow", PxAst.Span.from(op)), pargs, PxAst.Span.from(op));
+            } else {
+                left = (actualOp == PxToken.Type.RANGE)
+                        ? new PxAst.RangeExpr(left, right, PxAst.Span.from(op))
+                        : new PxAst.BinaryExpr(left, actualOp, right, PxAst.Span.from(op));
+            }
         }
         return left;
     }
@@ -1043,7 +1080,7 @@ public final class PxParser {
         consume(PxToken.Type.LPAREN, "'(' expected");
         List<PxAst.Param> params = parseParamList();
         consume(PxToken.Type.RPAREN, "')' expected");
-        if (match(PxToken.Type.ARROW)) consumeName("Return type chahiye");
+        if (match(PxToken.Type.ARROW)) parseTypeName("Return type chahiye");
         if (match(PxToken.Type.FAT_ARROW)) {
             return new PxAst.LambdaExpr(params, parseExpr(0), null, PxAst.Span.from(kw));
         }
@@ -1061,7 +1098,7 @@ public final class PxParser {
         if (!check(PxToken.Type.RPAREN)) {
             do {
                 PxToken pn = consume(PxToken.Type.IDENTIFIER, "Parameter naam chahiye");
-                String pt = match(PxToken.Type.COLON) ? consumeName("Type naam chahiye") : null;
+                String pt = match(PxToken.Type.COLON) ? parseTypeName("Type naam chahiye") : null;
                 PxAst.Expr defVal = match(PxToken.Type.ASSIGN) ? parseExpr(0) : null;
                 params.add(new PxAst.Param(pn.value, pt, defVal, PxAst.Span.from(pn)));
             } while (match(PxToken.Type.COMMA));
@@ -1183,6 +1220,77 @@ public final class PxParser {
         if (!(e instanceof PxAst.IdentExpr) && !(e instanceof PxAst.MemberExpr) && !(e instanceof PxAst.IndexExpr)) {
             throw error(tok, "Is expression mein value assign nahi ho sakti");
         }
+    }
+
+    private boolean isTypeWithAssignStart() {
+        if (!check(PxToken.Type.IDENTIFIER) && !peek().isKeyword()) return false;
+        int i = pos + 1;
+        if (i < tokens.size() && tokens.get(i).type == PxToken.Type.LT) {
+            int depth = 1;
+            i++;
+            while (i < tokens.size() && depth > 0 && tokens.get(i).type != PxToken.Type.NEWLINE) {
+                PxToken.Type tt = tokens.get(i).type;
+                if (tt == PxToken.Type.LT) depth++;
+                else if (tt == PxToken.Type.GT) depth--;
+                i++;
+            }
+            if (depth != 0) return false;
+        }
+        return i < tokens.size() && tokens.get(i).type == PxToken.Type.ASSIGN;
+    }
+
+    private List<String> parseDecorators() {
+        List<String> decs = new ArrayList<String>();
+        while (match(PxToken.Type.AT)) {
+            String name = consumeName("Decorator naam chahiye (jaise @fast, @tez)");
+            if (match(PxToken.Type.LPAREN)) {
+                int depth = 1;
+                while (!isAtEnd() && depth > 0) {
+                    if (match(PxToken.Type.LPAREN)) depth++;
+                    else if (match(PxToken.Type.RPAREN)) depth--;
+                    else advance();
+                }
+            }
+            decs.add(name.toLowerCase(java.util.Locale.US));
+            skipNewlines();
+        }
+        return decs;
+    }
+
+    private static boolean hasNativeDecorator(List<String> decs) {
+        for (int i = 0; i < decs.size(); i++) {
+            String d = decs.get(i);
+            if ("fast".equals(d) || "tez".equals(d) || "native".equals(d)
+                    || "metal".equals(d) || "simd".equals(d) || "inline".equals(d)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isKnownTypeWord(String c) {
+        if (c == null) return false;
+        String t = c.toLowerCase(java.util.Locale.US);
+        return "num".equals(t) || "int".equals(t) || "i8".equals(t) || "i16".equals(t) || "i32".equals(t) || "i64".equals(t) || "long".equals(t) || "ank".equals(t)
+                || "dec".equals(t) || "double".equals(t) || "float".equals(t) || "f32".equals(t) || "f64".equals(t) || "dashamlav".equals(t)
+                || "text".equals(t) || "string".equals(t) || "str".equals(t) || "shabd".equals(t)
+                || "flag".equals(t) || "bool".equals(t) || "boolean".equals(t)
+                || "list".equals(t) || "soochi".equals(t) || "map".equals(t) || "naksha".equals(t)
+                || "tensor".equals(t) || "patra".equals(t) || "vec".equals(t) || "model".equals(t) || "jaal".equals(t)
+                || "db".equals(t) || "khata".equals(t) || "bytes".equals(t) || "any".equals(t) || "void".equals(t) || "shunya".equals(t);
+    }
+
+    private String parseTypeName(String msg) {
+        StringBuilder sb = new StringBuilder(consumeName(msg));
+        if (match(PxToken.Type.LT)) {
+            sb.append('<');
+            int depth = 1;
+            while (!isAtEnd() && depth > 0 && !check(PxToken.Type.NEWLINE)) {
+                PxToken t = advance();
+                if (t.type == PxToken.Type.LT) depth++;
+                else if (t.type == PxToken.Type.GT) depth--;
+                sb.append(t.value);
+            }
+        }
+        return sb.toString();
     }
 
     private String consumeName(String msg) {
