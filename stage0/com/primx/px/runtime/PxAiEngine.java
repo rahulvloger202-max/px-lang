@@ -229,6 +229,8 @@ public final class PxAiEngine {
 
     public static Object dispatch(String rawM, List<Object> a) {
         if (rawM == null) return PxVm.NOT_HANDLED;
+        Object tr = PxTransformerEngine.dispatch(rawM, a);
+        if (tr != PxVm.NOT_HANDLED) return tr;
         String m = normMethod(rawM);
 
         if ("zeros".equals(m) && a.size() >= 1) {
