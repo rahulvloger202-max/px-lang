@@ -1,0 +1,60 @@
+console "PX Full-Stack DB v2 + REST API + AI Test"
+allow net
+
+lao khata
+lao seva
+lao net
+lao tantra
+
+kaam handleHealth(req):
+    wapas ["ok": true, "engine": "PX-2.0", "rows": khata.gino("users")]
+
+kaam handleUser(req):
+    rakh p = req["params"]
+    rakh u = khata.ekDhundo("users", ["uid": p["id"]])
+    agar u == null { wapas ["status": 404, "body": ["error": "User nahi mila"]] }
+    wapas ["ok": true, "user": u]
+
+kaam handleSearch(req):
+    rakh j = req["json"]
+    wapas ["ok": true, "best": khata.yaadDhundo("kb", j["q"], 1)]
+
+dikhao "=== 1. Indexed DB (5,000 Rows + O(1) Index + Update + Sort/Limit) ==="
+khata.kholo("/storage/emulated/0/PX-lang/tests/tmp_prod.pxdb")
+khata.soochiBanao("users", "uid")
+
+rakh t0 = tantra.samay()
+rakh i = 1
+jab i <= 5000 {
+    khata.daalo("users", ["uid": "u" + shabd(i), "name": "Dev_" + shabd(i), "score": i % 100])
+    i++
+}
+dikhao "Inserted 5000 indexed rows in " + shabd(tantra.samay() - t0) + " ms"
+
+rakh q0 = tantra.samay()
+rakh found = khata.ekDhundo("users", ["uid": "u4999"])
+dikhao "O(1) Lookup u4999 (" + shabd(tantra.samay() - q0) + " ms): " + shabd(found)
+
+khata.badlo("users", ["uid": "u4999"], ["score": 999, "tier": "PRO"])
+rakh top2 = khata.chhano("users", ["score": [">=": 99]], ["kram": "score", "ulta": true, "seema": 2])
+dikhao "Sorted Top-2: " + shabd(top2)
+
+khata.yaadRakho("kb", "k1", "PX language offline AI neural network aur tensor chalati hai")
+khata.yaadRakho("kb", "k2", "PX seva module FastAPI jaisa REST API server banata hai")
+khata.bachao()
+dikhao "DB Stats: " + shabd(khata.jaankari())
+
+dikhao ""
+dikhao "=== 2. Live Multi-Threaded REST API Server ==="
+seva.get("/health", fn(req): wapas handleHealth(req))
+seva.get("/user/:id", fn(req): wapas handleUser(req))
+seva.post("/ai/search", fn(req): wapas handleSearch(req))
+
+seva.chalu(18765)
+
+dikhao "GET /health -> " + shabd(net.get("http://127.0.0.1:18765/health"))
+dikhao "GET /user/u4999 -> " + shabd(net.get("http://127.0.0.1:18765/user/u4999"))
+dikhao "POST /ai/search -> " + shabd(net.post("http://127.0.0.1:18765/ai/search", "{\"q\":\"REST API server module\"}"))
+
+seva.band()
+dikhao "Server stopped cleanly."
