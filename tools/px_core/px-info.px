@@ -1,0 +1,13 @@
+console "px-info"
+ESC = chr(27)
+use str
+
+let home = sys.env("HOME")
+let tDir = home + "/.px-lang/tools"
+let tCnt = file.exists(tDir) ? len(file.list(tDir)) : 0
+print "" + ESC + "[1;36m=== PX-Lang Environment ===" + ESC + "[0m"
+print "OS/Arch : " + sys.os() + " / " + sys.arch()
+print "CWD     : " + file.cwd()
+print "PX Home : " + home + "/.px-lang"
+print "Tools   : " + toText(tCnt) + " compiled .px tool(s)"
+print "Compiler: " + trim(sys.run("pxc version"))
