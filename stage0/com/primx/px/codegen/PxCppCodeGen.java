@@ -111,7 +111,7 @@ public final class PxCppCodeGen {
             }
             sb.append(") {\n");
             emitCppStmts(f.body, sb, "    ", declared);
-            if (!"void".equals(f.returnType)) {
+            if (!"void".equals(cppType(f.returnType))) {
                 String defRet = ("text".equals(f.returnType) || "string".equals(f.returnType)) ? "\"\""
                         : (("flag".equals(f.returnType) || "bool".equals(f.returnType)) ? "false" : "0");
                 sb.append("    return ").append(defRet).append(";\n");
@@ -145,7 +145,7 @@ public final class PxCppCodeGen {
                     callArgs.append("_p").append(i);
                 }
             }
-            if ("void".equals(f.returnType)) {
+            if ("void".equals(cppType(f.returnType))) {
                 sb.append("    px_impl_").append(sp.jniName).append("(").append(callArgs).append(");\n");
             } else if ("text".equals(f.returnType) || "string".equals(f.returnType)) {
                 sb.append("    std::string _r = px_impl_").append(sp.jniName).append("(").append(callArgs).append(");\n");
@@ -446,9 +446,8 @@ public final class PxCppCodeGen {
                 }
                 sb.append(") {\n");
                 emitCppStmts(f.body, sb, "  ", ndec);
-                if (!"void".equals(f.returnType)) {
-                    String dr = ("text".equals(f.returnType) || "string".equals(f.returnType)) ? "\"\""
-                            : (("flag".equals(f.returnType) || "bool".equals(f.returnType)) ? "false" : "0");
+                if (!"void".equals(cppType(f.returnType))) {
+                    String dr = "std::string".equals(retT) ? "\"\"" : ("bool".equals(retT) ? "false" : ("PxVal".equals(retT) ? "PxVal()" : "0"));
                     sb.append("  return ").append(dr).append(";\n");
                 }
                 sb.append("}\n\n");
@@ -460,12 +459,15 @@ public final class PxCppCodeGen {
                     String pt = p.typeName;
                     String defE = p.defaultValue != null ? emitValExpr(p.defaultValue, allFns, allCls, modAliases, Collections.<String>emptySet(), globals, null) : "PxVal()";
                     String ae = "(_a.size() > " + i + " ? _a[" + i + "] : " + defE + ")";
-                    if ("dec".equals(pt) || "double".equals(pt)) cArgs.append("(").append(ae).append(").toDbl()");
-                    else if ("flag".equals(pt) || "bool".equals(pt)) cArgs.append("(").append(ae).append(").toBool()");
-                    else if ("text".equals(pt) || "string".equals(pt)) cArgs.append("(").append(ae).append(").toStr()");
+                    String ct = cppType(pt);
+                    if ("float".equals(ct)) cArgs.append("(float)(").append(ae).append(").toDbl()");
+                    else if ("double".equals(ct)) cArgs.append("(").append(ae).append(").toDbl()");
+                    else if ("bool".equals(ct)) cArgs.append("(").append(ae).append(").toBool()");
+                    else if ("std::string".equals(ct)) cArgs.append("(").append(ae).append(").toStr()");
+                    else if ("PxVal".equals(ct)) cArgs.append(ae);
                     else cArgs.append("(").append(ae).append(").toInt()");
                 }
-                if ("void".equals(f.returnType)) {
+                if ("void".equals(cppType(f.returnType))) {
                     sb.append("  px_raw_").append(fid).append("(").append(cArgs).append(");\n  return PxVal();\n}\n\n");
                 } else {
                     sb.append("  return PxVal(px_raw_").append(fid).append("(").append(cArgs).append("));\n}\n\n");
@@ -1027,10 +1029,17 @@ public final class PxCppCodeGen {
     }
 
     private static String cppType(String t) {
-        if ("dec".equals(t) || "double".equals(t)) return "double";
-        if ("flag".equals(t) || "bool".equals(t)) return "bool";
-        if ("text".equals(t) || "string".equals(t)) return "std::string";
-        if ("void".equals(t)) return "void";
+        if (t == null) return "int64_t";
+        String base = t.trim().toLowerCase(java.util.Locale.US);
+        int lt = base.indexOf('<');
+        if (lt > 0) base = base.substring(0, lt).trim();
+        if ("void".equals(base) || "shunya".equals(base)) return "void";
+        if ("f32".equals(base)) return "float";
+        if ("dec".equals(base) || "double".equals(base) || "float".equals(base) || "f64".equals(base) || "dashamlav".equals(base)) return "double";
+        if ("flag".equals(base) || "bool".equals(base) || "boolean".equals(base)) return "bool";
+        if ("text".equals(base) || "string".equals(base) || "str".equals(base) || "shabd".equals(base)) return "std::string";
+        if ("num".equals(base) || "int".equals(base) || "i8".equals(base) || "i16".equals(base) || "i32".equals(base) || "i64".equals(base) || "long".equals(base) || "ank".equals(base)) return "int64_t";
+        if ("tensor".equals(base) || "patra".equals(base) || "list".equals(base) || "soochi".equals(base) || "map".equals(base) || "naksha".equals(base) || "model".equals(base) || "jaal".equals(base) || "any".equals(base)) return "PxVal";
         return "int64_t";
     }
 
