@@ -86,7 +86,7 @@ public final class PxAnalyzer {
         public final Set<String> webAliases = new HashSet<String>();
         public final Map<String, PxAst.ScreenDecl> screens = new LinkedHashMap<String, PxAst.ScreenDecl>();
 
-        ModuleUnit(String key, String fileName, File dir, PxAst.Program program) {
+        public ModuleUnit(String key, String fileName, File dir, PxAst.Program program) {
             this.key = key;
             this.fileName = fileName;
             this.dir = dir;
@@ -161,7 +161,7 @@ public final class PxAnalyzer {
             "sys", "tantra", "canvas", "chitra", "media", "awaz", "dialog", "sandesh",
             "android", "java", "timer", "samay", "crypto", "gupt", "sh", "nav", "disha",
             "server", "seva", "regex", "dt", "sock", "socket", "taar", "data", "stats", "aankda",
-            "xml", "web", "flutter", "ml", "vec", "game", "khel", "ws", "websocket"
+            "xml", "web", "flutter", "ml", "vec", "ai", "dimag", "game", "khel", "ws", "websocket"
     ));
 
     private static final Set<String> BUILTIN_FNS = new HashSet<String>(Arrays.asList(
@@ -182,7 +182,7 @@ public final class PxAnalyzer {
         regMod(new String[]{"net", "http", "jaal"}, "get", "lao", "post", "bhejo", "fetch", "req", "download", "cancel", "status", "error", "online", "encode", "dns");
         regMod(new String[]{"json"}, "parse", "padho", "stringify", "encode", "likho");
         regMod(new String[]{"file", "fs", "faile"}, "dir", "jagah", "exists", "hai", "isDir", "folderHai", "size", "aakar", "mkdir", "folderBanao", "delete", "mitao", "read", "padho", "readBytes", "bytesPadho", "write", "likho", "writeBytes", "bytesLikho", "append", "jodo", "list", "soochi", "copy", "nakal", "move", "rename", "bhejo", "zip", "unzip", "walk", "cwd", "asset");
-        regMod(new String[]{"db", "khata"}, "set", "get", "has", "del", "keys", "sql", "query");
+        regMod(new String[]{"db", "khata"}, "set", "get", "has", "del", "keys", "sql", "query", "open", "kholo", "save", "bachao", "rakho", "lo", "hai", "mitao", "kunji", "insert", "daalo", "find", "dhundo", "count", "gino", "deleteWhere", "hatao", "tables", "soochi", "vecPut", "yaadRakho", "vecSearch", "yaadDhundo", "vecCount", "vecClear");
         regMod(new String[]{"hw", "yantra"}, "vibrate", "kampan", "torch", "beep", "copy", "nakal", "paste", "chipkao", "battery", "charging", "ramFreeMb", "cpuCores", "cpuTempC", "deviceName", "hasPerm", "askPerm", "openSettings", "missingPerms", "pickFile", "pickImage", "takePhoto", "speak", "bolo", "notify", "share", "baanto", "openUrl", "kholo", "keepAwake", "accelX", "accelY", "accelZ", "gyroX", "gyroY", "gyroZ", "light", "proximity", "lat", "lon", "videos", "audios", "music", "images", "photos");
         regMod(new String[]{"sys", "sh", "crypto", "tantra", "gupt"}, "run", "shell", "exitCode", "env", "args", "exit", "cwd", "time", "timeMs", "samay", "uuid", "sha256", "md5", "b64Encode", "b64Decode", "sha512", "hmacSha256", "hex", "hexEncode", "unhex", "hexDecode", "xor", "aesEncrypt", "lock", "aesDecrypt", "unlock", "os", "arch");
         regMod(new String[]{"media", "awaz"}, "play", "pause", "resume", "stop", "seek", "loop", "playing", "pos", "duration");
@@ -196,7 +196,7 @@ public final class PxAnalyzer {
         regMod(new String[]{"sock", "socket", "taar"}, "resolve", "ip", "ping", "janch", "scan", "khoj", "tcp", "bhejo", "tls", "ssl", "surakshit", "udp");
         regMod(new String[]{"data", "stats", "aankda"}, "csv", "parseCsv", "toCsv", "table", "talika", "groupBy", "samooh", "count", "ginti", "sum", "jod", "mean", "avg", "ausat", "min", "kam", "max", "zyada", "median", "madhya", "std");
         regMod(new String[]{"xml"}, "parse", "padho", "find", "khojo");
-        regMod(new String[]{"ml", "vec"}, "dot", "norm", "normalize", "cosine", "add", "sub", "scale", "relu", "sigmoid", "tanh", "softmax", "argmax", "matmul", "zeros", "mse");
+        regMod(new String[]{"ml", "vec", "ai", "dimag"}, "dot", "norm", "normalize", "cosine", "add", "sub", "mul", "scale", "relu", "sigmoid", "tanh", "softmax", "argmax", "matmul", "zeros", "ones", "rand", "mse", "tensor", "fromList", "toList", "shape", "item", "sum", "mean", "embed", "mlp", "train", "predict", "save", "load", "shunya", "ek", "andaza", "patra", "soochiSe", "soochi", "aakar", "maan", "kul", "ausat", "guna", "jod", "ghata", "bhaagGuna", "nap", "samaanta", "ankit", "jaal", "sikhao", "batao", "bachao", "kholo");
         regMod(new String[]{"game", "khel"}, "hitRect", "takkar", "hitCircle", "golTakkar", "pointInRect", "dist", "doori", "lerp", "clamp", "angle", "moveX", "moveY");
         regMod(new String[]{"ws", "websocket"}, "connect", "jodo", "send", "bhejo", "close", "band", "connected", "juda");
         regMod(new String[]{"android", "java"}, "context", "ctx", "activity", "act", "view", "animate", "new", "create", "static", "field", "call", "get", "set", "onClick", "addView", "ui", "loadDex", "loadClass", "proxy", "impl");
@@ -385,7 +385,7 @@ public final class PxAnalyzer {
                 + "  return c >= 48 and c <= 57\n"
                 + "share fn isAlpha(ch)\n"
                 + "  let c = ord(ch)\n"
-                + "  return (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95\n");
+                + "  return (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95\n" + "\nshare fn split(s, sep)\n" + "  let out = []\n" + "  let cur = \"\"\n" + "  let i = 0\n" + "  let n = len(s)\n" + "  let m = len(sep)\n" + "  if m == 0\n" + "    out.add(s)\n" + "    return out\n" + "  while i < n\n" + "    if i + m <= n and substr(s, i, i + m) == sep\n" + "      out.add(cur)\n" + "      cur = \"\"\n" + "      i = i + m\n" + "    else\n" + "      cur = cur + substr(s, i, i + 1)\n" + "      i = i + 1\n" + "  out.add(cur)\n" + "  return out\n");
 
         STDLIB_SOURCES.put("cli",
                 "share fn arg(idx, fallback = \"\")\n"
