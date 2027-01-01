@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en" >
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>RK-Studio — Play Store &amp; Open Dev World</title>
+  <meta name="description" content="RK-Studio — Android APKs, Open-Source GitHub World, PrimX Native APT Packages, Maven Registry, and Developer Studio." />
+  <meta name="theme-color" content="#090d14" />
+  <script>(function(){try{var t=localStorage.getItem("rk_hub_theme_v1")||"system";if(t==="dark")t="obsidian";if(t==="system"){t=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)?"obsidian":"light";}document.documentElement.setAttribute("data-theme",t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",t==="light"?"#f6f8fc":(t==="midnight"?"#071226":"#090d14"));}catch(e){}})();</script>
+  <link rel="icon" type="image/svg+xml" href="assets/rk-logo.svg?v=42" />
+  <link rel="apple-touch-icon" href="assets/rk-logo.svg?v=42" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/rk2.css?v=42" />
+</head>
+<body>
+  <div id="toastRoot" class="toast-stack" aria-live="polite"></div>
+  <div id="modalRoot"></div>
+
+  <header class="rk-header">
+    <div class="rk-wrap">
+      <div class="rk-top">
+        <div class="brand-group" id="brandHomeBtn" role="button" tabindex="0">
+          <div class="rk-logo"><img src="assets/rk-logo.svg?v=42" alt="RK-Studio" /></div>
+          <span class="rk-brand-name">RK-Studio</span>
+          <span class="rk-owner-dot hidden" id="ownerModePill">Owner</span>
+        </div>
+        <div class="rk-top-acts">
+          <button type="button" class="rk-ico-btn" id="searchToggleBtn" aria-label="Search"></button>
+          <button type="button" class="rk-ico-btn" id="themeToggleBtn" aria-label="Theme"></button>
+          <button type="button" class="fd-acc-btn" id="accountBtn" aria-label="Account"></button>
+        </div>
+      </div>
+      <div class="rk-search hidden" id="searchDrawer">
+        <span class="rk-search-ico" id="searchIconSlot"></span>
+        <input type="search" id="globalSearch" placeholder="Search apps, games, GitHub, .deb, or Maven..." autocomplete="off" />
+        <button type="button" class="rk-clear" id="closeSearchBtn" aria-label="Close"></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="rk-wrap rk-main">
+    <div id="offlineBanner" class="rk-offline-bar hidden">Offline Mode — showing cached apps &amp; packages</div>
+    <div id="omniSearchPanel" class="omni-panel hidden"></div>
+
+    <!-- 1. DISCOVER (Play Store Home) -->
+    <section id="panel-discover" class="tab-panel active">
+      <div class="fd-chips" id="storeCatStrip">
+        <button type="button" class="fd-chip active" data-cat="All">For You</button>
+        <button type="button" class="fd-chip" data-cat="Games">Games</button>
+        <button type="button" class="fd-chip" data-cat="APKs">Apps</button>
+        <button type="button" class="fd-chip" data-cat="IDEs">IDEs</button>
+        <button type="button" class="fd-chip" data-cat="Tools">Tools</button>
+        <button type="button" class="fd-chip" data-cat="Open Source">Open Source</button>
+        <button type="button" class="fd-chip" data-cat="Termux">Termux</button>
+        <button type="button" class="fd-chip" data-cat="Compilers">Compilers</button>
+      </div>
+      <div class="fd-sort-row hidden" id="storeSortStrip">
+        <button type="button" class="pick-chip active" data-sort="latest">Latest</button>
+        <button type="button" class="pick-chip" data-sort="popular">Popular</button>
+        <button type="button" class="pick-chip" data-sort="stars">Top Rated</button>
+      </div>
+      <div id="discoverHomeSlot"></div>
+      <div id="storeGrid" class="fd-list"></div>
+    </section>
+
+    <!-- 2. OPEN WORLD (GitHub Mobile Feed) -->
+    <section id="panel-openworld" class="tab-panel">
+      <div class="seg-tabs cols-2" id="exploreModeTabs">
+        <button type="button" class="seg-tab active" data-exm="feed"><span data-ico="repo"></span><span>Open Feed</span></button>
+        <button type="button" class="seg-tab" data-exm="github"><span data-ico="globe"></span><span>Explore GitHub</span></button>
+      </div>
+      <div id="ghChannelsPane">
+        <div class="fd-resolver">
+          <div class="fd-res-row">
+            <input type="text" id="ghJoinRepoIn" class="mono-in" placeholder="Pin any owner/repo or GitHub URL..." autocomplete="off" />
+            <button type="button" class="fd-pill-btn" id="ghJoinRepoBtn">Pin</button>
+          </div>
+          <div class="card-sub">100% Free Open World — browse live GitHub releases, READMEs, and direct APKs without login.</div>
+        </div>
+        <div id="ghChannelsGrid" class="gh-feed-list"></div>
+      </div>
+      <div id="ghSearchPane" class="hidden">
+        <div class="fd-resolver">
+          <div class="fd-res-row">
+            <input type="search" id="ghSearchIn" placeholder="Search GitHub APKs, Games, Termux, IDEs..." autocomplete="off" />
+            <button type="button" class="fd-pill-btn" id="ghSearchBtn">Search</button>
+          </div>
+          <div class="fd-chips" id="ghTopicStrip" style="padding:2px 0 0;">
+            <button type="button" class="fd-chip active" data-ghq="android apk open source">Popular APKs</button>
+            <button type="button" class="fd-chip" data-ghq="android open source game apk">Games</button>
+            <button type="button" class="fd-chip" data-ghq="termux android">Termux</button>
+            <button type="button" class="fd-chip" data-ghq="android code editor ide">IDEs</button>
+            <button type="button" class="fd-chip" data-ghq="shizuku android">Shizuku</button>
+          </div>
+        </div>
+        <div id="ghExploreGrid" class="gh-feed-list"></div>
+      </div>
+    </section>
+
+    <!-- 3. PACKAGES (Unified APT + Maven + Starter Kits) -->
+    <section id="panel-packages" class="tab-panel">
+      <div class="seg-tabs" id="pkgModeTabs">
+        <button type="button" class="seg-tab active" data-pkm="apt"><span data-ico="terminal"></span><span>PrimX APT</span></button>
+        <button type="button" class="seg-tab" data-pkm="maven"><span data-ico="layers"></span><span>Maven</span></button>
+        <button type="button" class="seg-tab" data-pkm="kits"><span data-ico="package"></span><span>Starter Kits</span></button>
+      </div>
+      <div id="pkgAptPane">
+        <div class="fd-resolver">
+          <div class="dl-head">
+            <div style="min-width:0;flex:1;"><strong>PrimX Native APT (com.primx)</strong><div class="card-sub" id="pxPkgStats">Loading catalog...</div></div>
+            <div class="fd-row-act">
+              <button type="button" class="fd-ghost-btn" id="pxPkgAptAllBtn">APT Setup</button>
+              <button type="button" class="fd-ghost-btn" id="pxPkgSyncBtn">Sync</button>
+            </div>
+          </div>
+          <div class="fd-res-row"><input type="search" id="pxPkgSearchIn" placeholder="Search clang, python, ffmpeg, git, nmap..." autocomplete="off" /></div>
+          <div class="fd-chips" id="pxCatStrip" style="padding:2px 0 0;"></div>
+        </div>
+        <div id="primxPkgsGrid" class="fd-list"></div>
+      </div>
+      <div id="pkgMavenPane" class="hidden">
+        <div class="fd-mvn-bar">
+          <div class="fd-chips" id="mvnCatStrip">
+            <button type="button" class="fd-chip active" data-mcat="All">All</button>
+            <button type="button" class="fd-chip" data-mcat="Compilers">Compilers</button>
+            <button type="button" class="fd-chip" data-mcat="AndroidX">AndroidX</button>
+            <button type="button" class="fd-chip" data-mcat="Networking">Networking</button>
+            <button type="button" class="fd-chip" data-mcat="Kotlin">Kotlin</button>
+            <button type="button" class="fd-chip" data-mcat="Utils">Utils</button>
+          </div>
+          <button type="button" class="fd-ghost-btn" id="mvnCoordToggleBtn">Custom URL</button>
+        </div>
+        <div class="fd-resolver hidden" id="mvnResolverBox">
+          <div class="fd-res-row">
+            <input type="text" id="mvnCoordInput" class="mono-in" placeholder="group:artifact[:version] or name" />
+            <button type="button" class="fd-pill-btn" id="mvnSearchBtn">Find</button>
+          </div>
+          <div class="fd-res-picks">
+            <div class="pill-picker" id="mvnRepoPick">
+              <button type="button" class="pick-chip active" data-val="central">Central</button>
+              <button type="button" class="pick-chip" data-val="google">Google</button>
+              <button type="button" class="pick-chip" data-val="jitpack">JitPack</button>
+            </div>
+            <div class="pill-picker" id="mvnExtPick">
+              <button type="button" class="pick-chip active" data-val="jar">.JAR</button>
+              <button type="button" class="pick-chip" data-val="aar">.AAR</button>
+              <button type="button" class="pick-chip" data-val="pom">.POM</button>
+            </div>
+          </div>
+          <div id="mvnResolverResult" class="resolver-out hidden"></div>
+        </div>
+        <div id="mavenGrid" class="fd-list"></div>
+      </div>
+      <div id="pkgKitsPane" class="hidden">
+        <div id="pxKitsGrid" class="form-stack"></div>
+      </div>
+    </section>
+
+    <!-- 4. STUDIO (Creator & Offline Tools Dashboard) -->
+    <section id="panel-studio" class="tab-panel">
+      <div id="studioMount" class="form-stack"></div>
+    </section>
+
+    <!-- 5. LIBRARY (Downloads, Saved, Bundle, Themes) -->
+    <section id="panel-library" class="tab-panel">
+      <div class="seg-tabs" id="libModeTabs">
+        <button type="button" class="seg-tab active" data-lbm="downloads"><span data-ico="download"></span><span>Downloads</span></button>
+        <button type="button" class="seg-tab" data-lbm="saved"><span data-ico="star"></span><span>Saved</span></button>
+        <button type="button" class="seg-tab" data-lbm="settings"><span data-ico="shield"></span><span>Settings</span></button>
+      </div>
+      <div id="libDownloadsPane">
+        <div class="fd-sec-head"><h2>Downloads</h2><button type="button" class="fd-ghost-btn" id="dlClearHistBtn">Clear</button></div>
+        <div id="dlActiveWrap" class="fd-list" style="margin-bottom:8px;"></div>
+        <div id="dlHistoryWrap" class="fd-list"></div>
+      </div>
+      <div id="libSavedPane" class="hidden"><div id="libSavedWrap" class="form-stack"></div></div>
+      <div id="libSettingsPane" class="hidden"><div id="libSettingsWrap" class="form-stack"></div></div>
+    </section>
+  </main>
+
+  <div id="pxCartBar" class="px-cart-bar hidden"></div>
+
+  <nav class="rk-bottom-nav" aria-label="Navigation">
+    <button type="button" class="fd-nav-btn active" data-tab="discover"><span class="fd-nav-pill"><span class="fd-nav-ico" data-ico="apps"></span></span><span>Discover</span></button>
+    <button type="button" class="fd-nav-btn" data-tab="openworld"><span class="fd-nav-pill"><span class="fd-nav-ico" data-ico="globe"></span></span><span>Open World</span></button>
+    <button type="button" class="fd-nav-btn" data-tab="packages"><span class="fd-nav-pill"><span class="fd-nav-ico" data-ico="package"></span></span><span>Packages</span></button>
+    <button type="button" class="fd-nav-btn" data-tab="studio"><span class="fd-nav-pill"><span class="fd-nav-ico" data-ico="code"></span></span><span>Studio</span></button>
+    <button type="button" class="fd-nav-btn" data-tab="library"><span class="fd-nav-pill"><span class="fd-nav-ico" data-ico="inbox"></span><em class="fd-nav-dot hidden" id="headerDlDot">0</em></span><span>Library</span></button>
+  </nav>
+  <script src="./js/firebase-config.js?v=42"></script>
+  <script src="./js/icons.js?v=42"></script>
+  <script src="./js/ui.js?v=42"></script>
+  <script src="./js/media-tools.js?v=42"></script>
+  <script src="./js/downloader.js?v=42"></script>
+  <script src="./js/cloud-engine.js?v=42"></script>
+  <script src="./js/github-engine.js?v=42"></script>
+  <script src="./js/gh-explore.js?v=42"></script>
+  <script src="./js/maven.js?v=42"></script>
+  <script src="./js/studio-panel.js?v=42"></script>
+  <script src="./js/primx-pkgs.js?v=42"></script>
+  <script src="./js/omni-search.js?v=42"></script>
+  <script src="./js/hub-views.js?v=42"></script>
+  <script src="./js/store.js?v=42"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () { navigator.serviceWorker.register("./sw.js").catch(function () {}); });
+    }
+  </script>
+</body>
+</html>
