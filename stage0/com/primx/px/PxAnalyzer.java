@@ -182,21 +182,21 @@ public final class PxAnalyzer {
         regMod(new String[]{"net", "http", "jaal"}, "get", "lao", "post", "bhejo", "fetch", "req", "download", "cancel", "status", "error", "online", "encode", "dns");
         regMod(new String[]{"json"}, "parse", "padho", "stringify", "encode", "likho");
         regMod(new String[]{"file", "fs", "faile"}, "dir", "jagah", "exists", "hai", "isDir", "folderHai", "size", "aakar", "mkdir", "folderBanao", "delete", "mitao", "read", "padho", "readBytes", "bytesPadho", "write", "likho", "writeBytes", "bytesLikho", "append", "jodo", "list", "soochi", "copy", "nakal", "move", "rename", "bhejo", "zip", "unzip", "walk", "cwd", "asset");
-        regMod(new String[]{"db", "khata"}, "set", "get", "has", "del", "keys", "sql", "query", "open", "kholo", "save", "bachao", "rakho", "lo", "hai", "mitao", "kunji", "insert", "daalo", "find", "dhundo", "count", "gino", "deleteWhere", "hatao", "tables", "soochi", "vecPut", "yaadRakho", "vecSearch", "yaadDhundo", "vecCount", "vecClear");
+        regMod(new String[]{"db", "khata"}, "set", "get", "has", "del", "keys", "sql", "query", "open", "kholo", "save", "bachao", "rakho", "lo", "hai", "mitao", "kunji", "insert", "daalo", "find", "dhundo", "findOne", "ekDhundo", "update", "badlo", "chhano", "index", "soochiBanao", "drop", "tableMitao", "stats", "jaankari", "count", "gino", "deleteWhere", "hatao", "tables", "soochi", "vecPut", "yaadRakho", "vecSearch", "yaadDhundo", "vecCount", "vecClear");
         regMod(new String[]{"hw", "yantra"}, "vibrate", "kampan", "torch", "beep", "copy", "nakal", "paste", "chipkao", "battery", "charging", "ramFreeMb", "cpuCores", "cpuTempC", "deviceName", "hasPerm", "askPerm", "openSettings", "missingPerms", "pickFile", "pickImage", "takePhoto", "speak", "bolo", "notify", "share", "baanto", "openUrl", "kholo", "keepAwake", "accelX", "accelY", "accelZ", "gyroX", "gyroY", "gyroZ", "light", "proximity", "lat", "lon", "videos", "audios", "music", "images", "photos");
         regMod(new String[]{"sys", "sh", "crypto", "tantra", "gupt"}, "run", "shell", "exitCode", "env", "args", "exit", "cwd", "time", "timeMs", "samay", "uuid", "sha256", "md5", "b64Encode", "b64Decode", "sha512", "hmacSha256", "hex", "hexEncode", "unhex", "hexDecode", "xor", "aesEncrypt", "lock", "aesDecrypt", "unlock", "os", "arch");
         regMod(new String[]{"media", "awaz"}, "play", "pause", "resume", "stop", "seek", "loop", "playing", "pos", "duration");
         regMod(new String[]{"dialog", "sandesh"}, "alert", "confirm", "prompt", "menu", "sheet", "loading", "close");
         regMod(new String[]{"timer", "samay"}, "start", "after", "baad", "stop", "stopAll", "running");
         regMod(new String[]{"canvas", "chitra"}, "clear", "rect", "circle", "line", "text", "width", "height", "touchX", "touchY", "touching", "onTouch");
-        regMod(new String[]{"server", "seva"}, "start", "stop", "running", "port", "ip");
+        regMod(new String[]{"server", "seva"}, "start", "chalu", "stop", "band", "running", "chaluHai", "port", "ip", "route", "rasta", "get", "post", "put", "del", "delete", "serveStatic", "files", "clearRoutes");
         regMod(new String[]{"regex"}, "match", "exact", "find", "findAll", "groups", "replace", "split");
         regMod(new String[]{"dt"}, "now", "format", "parse", "iso", "addDays", "year", "month", "day", "weekday", "hour", "minute", "second");
         regMod(new String[]{"nav", "disha"}, "go", "jao", "back", "arg", "current", "canBack");
         regMod(new String[]{"sock", "socket", "taar"}, "resolve", "ip", "ping", "janch", "scan", "khoj", "tcp", "bhejo", "tls", "ssl", "surakshit", "udp");
         regMod(new String[]{"data", "stats", "aankda"}, "csv", "parseCsv", "toCsv", "table", "talika", "groupBy", "samooh", "count", "ginti", "sum", "jod", "mean", "avg", "ausat", "min", "kam", "max", "zyada", "median", "madhya", "std");
         regMod(new String[]{"xml"}, "parse", "padho", "find", "khojo");
-        regMod(new String[]{"ml", "vec", "ai", "dimag"}, "dot", "norm", "normalize", "cosine", "add", "sub", "mul", "scale", "relu", "sigmoid", "tanh", "softmax", "argmax", "matmul", "zeros", "ones", "rand", "mse", "tensor", "fromList", "toList", "shape", "item", "sum", "mean", "embed", "mlp", "train", "predict", "save", "load", "shunya", "ek", "andaza", "patra", "soochiSe", "soochi", "aakar", "maan", "kul", "ausat", "guna", "jod", "ghata", "bhaagGuna", "nap", "samaanta", "ankit", "jaal", "sikhao", "batao", "bachao", "kholo");
+        regMod(new String[]{"ml", "vec", "ai", "dimag"}, "dot", "norm", "normalize", "cosine", "add", "sub", "mul", "scale", "relu", "sigmoid", "tanh", "softmax", "argmax", "matmul", "zeros", "ones", "rand", "mse", "tensor", "fromList", "toList", "shape", "item", "sum", "mean", "embed", "mlp", "train", "predict", "save", "load", "llm", "llmTrain", "llmGen", "llmSave", "llmLoad", "llmInfo", "tokenize", "detokenize", "attention", "shunya", "ek", "andaza", "patra", "soochiSe", "soochi", "aakar", "maan", "kul", "ausat", "guna", "jod", "ghata", "bhaagGuna", "nap", "samaanta", "ankit", "jaal", "sikhao", "batao", "bachao", "kholo", "bhashaJaal", "bhashaSikhao", "likho", "bhashaBachao", "bhashaKholo", "bhashaJaankari", "tukde", "jodShabd", "dhyan");
         regMod(new String[]{"game", "khel"}, "hitRect", "takkar", "hitCircle", "golTakkar", "pointInRect", "dist", "doori", "lerp", "clamp", "angle", "moveX", "moveY");
         regMod(new String[]{"ws", "websocket"}, "connect", "jodo", "send", "bhejo", "close", "band", "connected", "juda");
         regMod(new String[]{"android", "java"}, "context", "ctx", "activity", "act", "view", "animate", "new", "create", "static", "field", "call", "get", "set", "onClick", "addView", "ui", "loadDex", "loadClass", "proxy", "impl");
@@ -974,16 +974,18 @@ public final class PxAnalyzer {
     private static void checkTypeHint(String typeHint, PxAst.Expr val, PxAst.Span span, List<Diagnostic> diags) {
         if (typeHint == null || val == null) return;
         String t = typeHint.trim().toLowerCase(Locale.US);
+        int lt = t.indexOf('<');
+        if (lt > 0) t = t.substring(0, lt).trim();
         if (val instanceof PxAst.LiteralExpr) {
             Object v = ((PxAst.LiteralExpr) val).value;
             if (v == null) return;
-            if (("num".equals(t) || "int".equals(t)) && !(v instanceof Long)) {
+            if (("num".equals(t) || "int".equals(t) || "i8".equals(t) || "i16".equals(t) || "i32".equals(t) || "i64".equals(t) || "long".equals(t) || "ank".equals(t)) && !(v instanceof Long)) {
                 diags.add(new Diagnostic(false, span, "Type mismatch: '" + typeHint + "' expected, mila literal " + v));
-            } else if (("dec".equals(t) || "double".equals(t)) && !(v instanceof Number)) {
+            } else if (("dec".equals(t) || "double".equals(t) || "float".equals(t) || "f32".equals(t) || "f64".equals(t) || "dashamlav".equals(t)) && !(v instanceof Number)) {
                 diags.add(new Diagnostic(false, span, "Type mismatch: '" + typeHint + "' expected, mila literal " + v));
-            } else if (("flag".equals(t) || "bool".equals(t)) && !(v instanceof Boolean)) {
+            } else if (("flag".equals(t) || "bool".equals(t) || "boolean".equals(t)) && !(v instanceof Boolean)) {
                 diags.add(new Diagnostic(false, span, "Type mismatch: '" + typeHint + "' expected, mila literal " + v));
-            } else if (("text".equals(t) || "string".equals(t)) && !(v instanceof String)) {
+            } else if (("text".equals(t) || "string".equals(t) || "str".equals(t) || "shabd".equals(t)) && !(v instanceof String)) {
                 diags.add(new Diagnostic(false, span, "Type mismatch: '" + typeHint + "' expected, mila literal " + v));
             }
         }
