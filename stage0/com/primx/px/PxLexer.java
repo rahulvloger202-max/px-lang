@@ -123,6 +123,16 @@ public final class PxLexer {
         KEYWORDS.put("vidhi", PxToken.Type.KW_FN);
         KEYWORDS.put("chala", PxToken.Type.KW_FN);
         KEYWORDS.put("nahi_hai", PxToken.Type.NOT);
+        KEYWORDS.put("def", PxToken.Type.KW_FN);
+        KEYWORDS.put("me", PxToken.Type.KW_IN);
+        KEYWORDS.put("except", PxToken.Type.KW_CATCH);
+        KEYWORDS.put("True", PxToken.Type.KW_TRUE);
+        KEYWORDS.put("sach", PxToken.Type.KW_TRUE);
+        KEYWORDS.put("False", PxToken.Type.KW_FALSE);
+        KEYWORDS.put("jhooth", PxToken.Type.KW_FALSE);
+        KEYWORDS.put("None", PxToken.Type.KW_NULL);
+        KEYWORDS.put("none", PxToken.Type.KW_NULL);
+        KEYWORDS.put("tod", PxToken.Type.KW_BREAK);
     }
 
     private final String fileName;
