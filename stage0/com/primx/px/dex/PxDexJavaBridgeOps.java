@@ -1,0 +1,172 @@
+package com.primx.px.dex;
+
+final class PxDexJavaBridgeOps {
+
+    private PxDexJavaBridgeOps() {}
+
+    public static void emitJavaBridgeOps(PxDexAssembler.DexWriter w, PxDexAssembler.DexClassDef ops, String opsDesc) {
+        final int PUB_ST = PxDexAssembler.DexWriter.ACC_PUBLIC | PxDexAssembler.DexWriter.ACC_STATIC;
+        final String OBJ = "Ljava/lang/Object;", STR = "Ljava/lang/String;", NUM = "Ljava/lang/Number;";
+        final String INTG = "Ljava/lang/Integer;", FLT = "Ljava/lang/Float;", THR = "Ljava/lang/Throwable;";
+        final String CLS = "Ljava/lang/Class;", FLD = "Ljava/lang/reflect/Field;";
+        final String CTOR = "Ljava/lang/reflect/Constructor;", MTH = "Ljava/lang/reflect/Method;";
+
+        final String LNG = "Ljava/lang/Long;", DBL = "Ljava/lang/Double;", BOOL = "Ljava/lang/Boolean;";
+        // jCoerce(Class[] pt, Object[] args) -> Object[]
+        PxDexAssembler.DexAsm a = new PxDexAssembler.DexAsm(w, 12, 2);
+        a.ifZ(0x38, 10, "retOrig");
+        a.ifZ(0x38, 11, "retOrig");
+        a.arrayLen(0, 10);
+        a.ifZ(0x3D, 0, "retOrig");
+        a.newArray(1, 0, "[" + OBJ);
+        a.constInt(2, 0);
+        a.label("cLp");
+        a.ifGe(2, 0, "cDn");
+        a.agetObj(3, 11, 2);
+        a.agetObj(4, 10, 2);
+        a.ifZ(0x38, 3, "cPut");
+        a.constClass(6, STR);
+        a.ifNe(4, 6, "chkBool");
+        a.invoke(0x71, opsDesc, "toStr", STR, new String[] { OBJ }, 3); a.moveResObj(3);
+        a.gotoLabel("cPut");
+        a.label("chkBool");
+        a.sgetObj(6, BOOL, "TYPE", CLS);
+        a.ifNe(4, 6, "chkNum");
+        a.invoke(0x71, opsDesc, "toBool", "Z", new String[] { OBJ }, 3); a.moveRes(5);
+        a.invoke(0x71, BOOL, "valueOf", BOOL, new String[] { "Z" }, 5); a.moveResObj(3);
+        a.gotoLabel("cPut");
+        a.label("chkNum");
+        a.instanceOf(5, 3, NUM); a.ifZ(0x38, 5, "cPut");
+        a.sgetObj(6, INTG, "TYPE", CLS);
+        a.ifNe(4, 6, "chkF");
+        a.checkCast(3, NUM);
+        a.invoke(0x6E, NUM, "intValue", "I", new String[0], 3); a.moveRes(5);
+        a.invoke(0x71, INTG, "valueOf", INTG, new String[] { "I" }, 5); a.moveResObj(3);
+        a.gotoLabel("cPut");
+        a.label("chkF");
+        a.sgetObj(6, FLT, "TYPE", CLS);
+        a.ifNe(4, 6, "chkD");
+        a.checkCast(3, NUM);
+        a.invoke(0x6E, NUM, "floatValue", "F", new String[0], 3); a.moveRes(5);
+        a.invoke(0x71, FLT, "valueOf", FLT, new String[] { "F" }, 5); a.moveResObj(3);
+        a.gotoLabel("cPut");
+        a.label("chkD");
+        a.sgetObj(6, DBL, "TYPE", CLS);
+        a.ifNe(4, 6, "chkL");
+        a.checkCast(3, NUM);
+        a.invoke(0x6E, NUM, "doubleValue", "D", new String[0], 3); a.moveResWide(7);
+        a.invoke(0x71, DBL, "valueOf", DBL, new String[] { "D" }, 7, 8); a.moveResObj(3);
+        a.gotoLabel("cPut");
+        a.label("chkL");
+        a.sgetObj(6, LNG, "TYPE", CLS);
+        a.ifNe(4, 6, "cPut");
+        a.checkCast(3, NUM);
+        a.invoke(0x6E, NUM, "longValue", "J", new String[0], 3); a.moveResWide(7);
+        a.invoke(0x71, LNG, "valueOf", LNG, new String[] { "J" }, 7, 8); a.moveResObj(3);
+        a.label("cPut");
+        a.aputObj(3, 1, 2);
+        a.addIntLit8(2, 2, 1);
+        a.gotoLabel("cLp");
+        a.label("cDn"); a.retObj(1);
+        a.label("retOrig"); a.retObj(11);
+        a.finish();
+        w.addClassMethod(ops, "jCoerce", "[" + OBJ, new String[] { "[" + CLS, "[" + OBJ }, PUB_ST, a.c);
+
+        // jField(String cls, String field) -> Object
+        a = new PxDexAssembler.DexAsm(w, 5, 2);
+        int ts1 = a.c.pos();
+        a.invoke(0x71, CLS, "forName", CLS, new String[] { STR }, 3); a.moveResObj(0);
+        a.invoke(0x6E, CLS, "getField", FLD, new String[] { STR }, 0, 4); a.moveResObj(0);
+        a.constInt(1, 0);
+        a.invoke(0x6E, FLD, "get", OBJ, new String[] { OBJ }, 0, 1); a.moveResObj(0);
+        int te1 = a.c.pos();
+        a.retObj(0);
+        int th1 = a.c.pos();
+        a.moveExc(0); a.constInt(0, 0); a.retObj(0);
+        a.addTry(ts1, te1, THR, th1); a.finish();
+        w.addClassMethod(ops, "jField", OBJ, new String[] { STR, STR }, PUB_ST, a.c);
+
+        // jNew(String cls, Object[] args) -> Object
+        a = new PxDexAssembler.DexAsm(w, 11, 2);
+        a.constInt(4, 0);
+        a.ifZ(0x38, 10, "nA0");
+        a.arrayLen(4, 10);
+        a.label("nA0");
+        ts1 = a.c.pos();
+        a.invoke(0x71, CLS, "forName", CLS, new String[] { STR }, 9); a.moveResObj(0);
+        a.invoke(0x6E, CLS, "getConstructors", "[" + CTOR, new String[0], 0); a.moveResObj(1);
+        te1 = a.c.pos();
+        a.arrayLen(2, 1);
+        a.constInt(3, 0);
+        a.label("nLp");
+        a.ifGe(3, 2, "nFail");
+        a.agetObj(5, 1, 3);
+        a.invoke(0x6E, CTOR, "getParameterTypes", "[" + CLS, new String[0], 5); a.moveResObj(6);
+        a.arrayLen(7, 6);
+        a.ifNe(7, 4, "nNx");
+        a.invoke(0x71, opsDesc, "jCoerce", "[" + OBJ, new String[] { "[" + CLS, "[" + OBJ }, 6, 10); a.moveResObj(8);
+        int ts2 = a.c.pos();
+        a.invoke(0x6E, CTOR, "newInstance", OBJ, new String[] { "[" + OBJ }, 5, 8); a.moveResObj(0);
+        int te2 = a.c.pos();
+        a.retObj(0);
+        a.label("nNx");
+        a.addIntLit8(3, 3, 1);
+        a.gotoLabel("nLp");
+        a.label("nFail");
+        a.constInt(0, 0); a.retObj(0);
+        th1 = a.c.pos();
+        a.moveExc(0); a.gotoLabel("nFail");
+        int th2 = a.c.pos();
+        a.moveExc(0); a.gotoLabel("nNx");
+        a.addTry(ts1, te1, THR, th1);
+        a.addTry(ts2, te2, THR, th2);
+        a.finish();
+        w.addClassMethod(ops, "jNew", OBJ, new String[] { STR, "[" + OBJ }, PUB_ST, a.c);
+
+        // jCall(String clsOrNull, Object targetOrNull, String meth, Object[] args) -> Object
+        a = new PxDexAssembler.DexAsm(w, 13, 4);
+        a.constInt(4, 0);
+        a.ifZ(0x38, 12, "mA0");
+        a.arrayLen(4, 12);
+        a.label("mA0");
+        ts1 = a.c.pos();
+        a.ifZ(0x38, 10, "useCls");
+        a.invoke(0x6E, OBJ, "getClass", CLS, new String[0], 10); a.moveResObj(0);
+        a.gotoLabel("gotCls");
+        a.label("useCls");
+        a.ifZ(0x38, 9, "mFail");
+        a.invoke(0x71, CLS, "forName", CLS, new String[] { STR }, 9); a.moveResObj(0);
+        a.label("gotCls");
+        a.invoke(0x6E, CLS, "getMethods", "[" + MTH, new String[0], 0); a.moveResObj(1);
+        te1 = a.c.pos();
+        a.arrayLen(2, 1);
+        a.constInt(3, 0);
+        a.label("mLp");
+        a.ifGe(3, 2, "mFail");
+        a.agetObj(5, 1, 3);
+        a.invoke(0x6E, MTH, "getName", STR, new String[0], 5); a.moveResObj(6);
+        a.invoke(0x6E, STR, "equals", "Z", new String[] { OBJ }, 6, 11); a.moveRes(6);
+        a.ifZ(0x38, 6, "mNx");
+        a.invoke(0x6E, MTH, "getParameterTypes", "[" + CLS, new String[0], 5); a.moveResObj(6);
+        a.arrayLen(7, 6);
+        a.ifNe(7, 4, "mNx");
+        a.invoke(0x71, opsDesc, "jCoerce", "[" + OBJ, new String[] { "[" + CLS, "[" + OBJ }, 6, 12); a.moveResObj(8);
+        ts2 = a.c.pos();
+        a.invoke(0x6E, MTH, "invoke", OBJ, new String[] { OBJ, "[" + OBJ }, 5, 10, 8); a.moveResObj(0);
+        te2 = a.c.pos();
+        a.retObj(0);
+        a.label("mNx");
+        a.addIntLit8(3, 3, 1);
+        a.gotoLabel("mLp");
+        a.label("mFail");
+        a.constInt(0, 0); a.retObj(0);
+        th1 = a.c.pos();
+        a.moveExc(0); a.gotoLabel("mFail");
+        th2 = a.c.pos();
+        a.moveExc(0); a.gotoLabel("mNx");
+        a.addTry(ts1, te1, THR, th1);
+        a.addTry(ts2, te2, THR, th2);
+        a.finish();
+        w.addClassMethod(ops, "jCall", OBJ, new String[] { STR, OBJ, STR, "[" + OBJ }, PUB_ST, a.c);
+    }
+}
