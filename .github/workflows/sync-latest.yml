@@ -1,0 +1,130 @@
+name: Sync Latest Maven & GitHub Releases
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Update Maven & Release Catalogs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, re, urllib.request, xml.etree.ElementTree as ET
+
+          NOW = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          REPOS = {
+              "central": "https://repo1.maven.org/maven2",
+              "google": "https://dl.google.com/dl/android/maven2",
+              "jitpack": "https://jitpack.io"
+          }
+
+          def fetch_text(url, headers=None):
+              req = urllib.request.Request(url, headers=headers or {"User-Agent": "RK-Studio-Hub-Sync/1.0"})
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return r.read().decode("utf-8", errors="ignore")
+
+          def pick_stable(versions):
+              stable = [v for v in versions if not re.search(r"(alpha|beta|rc|snapshot|dev|preview)", v, re.I)]
+              return stable[-1] if stable else (versions[-1] if versions else "")
+
+          changed = False
+
+          mvn_path = "data/maven-catalog.json"
+          if os.path.exists(mvn_path):
+              with open(mvn_path, "r", encoding="utf-8") as f:
+                  mdata = json.load(f)
+              m_changed = False
+              for pkg in mdata.get("packages", []):
+                  base = REPOS.get(pkg.get("repo", "central"))
+                  if not base:
+                      continue
+                  gpath = pkg["group"].replace(".", "/")
+                  meta_url = f"{base}/{gpath}/{pkg['artifact']}/maven-metadata.xml"
+                  try:
+                      root = ET.fromstring(fetch_text(meta_url))
+                      rel = root.findtext("./versioning/release") or ""
+                      vers = [el.text.strip() for el in root.findall("./versioning/versions/version") if el.text]
+                      latest = rel.strip() if (rel and not re.search(r"(alpha|beta|rc|snapshot)", rel, re.I)) else pick_stable(vers)
+                      if latest and latest != pkg.get("version"):
+                          pkg["version"] = latest
+                          pkg["updatedAt"] = NOW
+                          m_changed = True
+                          print(f"Maven updated: {pkg['group']}:{pkg['artifact']} -> {latest}")
+                  except Exception as ex:
+                      print(f"Skip Maven {pkg.get('artifact')}: {ex}")
+              if m_changed:
+                  mdata["updatedAt"] = NOW
+                  with open(mvn_path, "w", encoding="utf-8") as f:
+                      json.dump(mdata, f, indent=2)
+                      f.write("\n")
+                  changed = True
+
+          cat_path = "data/catalog.json"
+          if os.path.exists(cat_path):
+              with open(cat_path, "r", encoding="utf-8") as f:
+                  cdata = json.load(f)
+              c_changed = False
+              gh_headers = {"User-Agent": "RK-Studio-Hub-Sync/1.0", "Accept": "application/vnd.github+json"}
+              if os.environ.get("GH_TOKEN"):
+                  gh_headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+              for app in cdata.get("apps", []):
+                  slug = (app.get("githubRepo") or "").strip()
+                  if not slug or "/" not in slug:
+                      continue
+                  try:
+                      rels = json.loads(fetch_text(f"https://api.github.com/repos/{slug}/releases?per_page=15", gh_headers))
+                      rel = next((r for r in rels if not str(r.get("tag_name", "")).lower().startswith("rk-up")), None)
+                      if not rel:
+                          continue
+                      tag = (rel.get("tag_name") or "").strip()
+                      if not tag or tag == app.get("version"):
+                          continue
+                      assets = rel.get("assets") or []
+                      pick = next((a for a in assets if str(a.get("name", "")).lower().endswith(".apk") and a.get("size", 0) > 51200), None)
+                      if not pick:
+                          continue
+                      old_vers = list(app.get("versions") or [])[:8]
+                      if app.get("version") and app.get("downloadUrl"):
+                          old_vers.insert(0, {"version": app["version"], "size": app.get("size", ""), "downloadUrl": app["downloadUrl"], "updatedAt": app.get("updatedAt", NOW)})
+                      size_mb = f"{pick.get('size', 0) / 1048576:.2f} MB"
+                      app["version"] = tag
+                      app["downloadUrl"] = pick.get("browser_download_url", app.get("downloadUrl"))
+                      app["size"] = size_mb
+                      app["changelog"] = (rel.get("body") or f"GitHub Release {tag}").strip()[:220]
+                      app["updatedAt"] = rel.get("published_at") or NOW
+                      app["versions"] = old_vers
+                      c_changed = True
+                      print(f"App updated: {app['name']} -> {tag}")
+                  except Exception as ex:
+                      print(f"Skip App {app.get('name')}: {ex}")
+              if c_changed:
+                  cdata["updatedAt"] = NOW
+                  with open(cat_path, "w", encoding="utf-8") as f:
+                      json.dump(cdata, f, indent=2)
+                      f.write("\n")
+                  changed = True
+
+          print("Sync finished. Changed:", changed)
+          PY
+
+      - name: Commit updated catalogs
+        run: |
+          git config user.name "RK Hub Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/catalog.json data/maven-catalog.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Auto-sync latest Maven & release versions"
+            git pull --rebase origin main || true
+            git push origin main
+          fi
