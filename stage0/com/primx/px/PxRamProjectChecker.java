@@ -60,7 +60,7 @@ public final class PxRamProjectChecker {
     "sys", "tantra", "canvas", "chitra", "media", "awaz", "dialog", "sandesh",
     "android", "java", "timer", "samay", "crypto", "gupt", "sh", "nav", "disha",
     "server", "seva", "regex", "dt", "sock", "socket", "taar", "data", "stats", "aankda",
-    "xml", "web", "flutter", "ml", "vec", "game", "khel", "ws", "websocket",
+    "xml", "web", "flutter", "ml", "vec", "ai", "dimag", "game", "khel", "ws", "websocket",
     "print", "show", "dikhao", "likho", "bolo", "input", "pucho", "go", "jao", "async", "saath",
     "parallel", "ek_saath", "await", "intezaar", "sleep", "ruko", "eval", "chalao",
     "toNum", "ank", "toDec", "dashamlav", "toText", "shabd", "toFlag",
