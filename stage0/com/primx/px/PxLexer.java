@@ -133,6 +133,22 @@ public final class PxLexer {
         KEYWORDS.put("None", PxToken.Type.KW_NULL);
         KEYWORDS.put("none", PxToken.Type.KW_NULL);
         KEYWORDS.put("tod", PxToken.Type.KW_BREAK);
+        KEYWORDS.put("jab", PxToken.Type.KW_WHILE);
+        KEYWORDS.put("elseif", PxToken.Type.KW_ELIF);
+        KEYWORDS.put("nahito", PxToken.Type.KW_ELIF);
+        KEYWORDS.put("const", PxToken.Type.KW_LET);
+        KEYWORDS.put("pakka", PxToken.Type.KW_LET);
+        KEYWORDS.put("sthir", PxToken.Type.KW_LET);
+        KEYWORDS.put("func", PxToken.Type.KW_FN);
+        KEYWORDS.put("function", PxToken.Type.KW_FN);
+        KEYWORDS.put("kriya", PxToken.Type.KW_FN);
+        KEYWORDS.put("switch", PxToken.Type.KW_MATCH);
+        KEYWORDS.put("chuno", PxToken.Type.KW_MATCH);
+        KEYWORDS.put("lautao", PxToken.Type.KW_RETURN);
+        KEYWORDS.put("agla", PxToken.Type.KW_CONTINUE);
+        KEYWORDS.put("khatam", PxToken.Type.KW_BREAK);
+        KEYWORDS.put("galti", PxToken.Type.KW_THROW);
+        KEYWORDS.put("uthao", PxToken.Type.KW_THROW);
     }
 
     private final String fileName;
@@ -241,7 +257,22 @@ public final class PxLexer {
             }
             if (c == '/' && peekNext() == '/') { skipLineComment(); continue; }
             if (c == '/' && peekNext() == '*') { skipBlockComment(); continue; }
-            if (c == '{' || c == '}') {
+            if (c == '{') {
+                int bLine = line, bCol = column;
+                advance();
+                int look = pos;
+                while (look < length && (source.charAt(look) == ' ' || source.charAt(look) == '\t')) look++;
+                if (groupingDepth == 0 && look < length) {
+                    char nc = source.charAt(look);
+                    boolean inlineBody = (nc != '\n' && nc != '\r' && nc != '}' && nc != '#'
+                            && !(nc == '/' && look + 1 < length && source.charAt(look + 1) == '/'));
+                    if (inlineBody && !tokens.isEmpty() && tokens.get(tokens.size() - 1).type != PxToken.Type.COLON) {
+                        tokens.add(tok(PxToken.Type.COLON, ":", bLine, bCol));
+                    }
+                }
+                continue;
+            }
+            if (c == '}') {
                 advance();
                 continue;
             }
@@ -493,12 +524,18 @@ public final class PxLexer {
             if (match('?')) return tok(PxToken.Type.NULL_COALESCE, "??", sLine, sCol);
             return tok(PxToken.Type.QUESTION, "?", sLine, sCol);
         case '!': return match('=') ? tok(PxToken.Type.NEQ, "!=", sLine, sCol) : tok(PxToken.Type.NOT, "!", sLine, sCol);
-        case '+': return match('=') ? tok(PxToken.Type.PLUS_ASSIGN, "+=", sLine, sCol) : tok(PxToken.Type.PLUS, "+", sLine, sCol);
-        case '*': return match('=') ? tok(PxToken.Type.STAR_ASSIGN, "*=", sLine, sCol) : tok(PxToken.Type.STAR, "*", sLine, sCol);
+        case '@': return tok(PxToken.Type.AT, "@", sLine, sCol);
+            case '+':
+                if (match('+')) return tok(PxToken.Type.INC, "++", sLine, sCol);
+                return match('=') ? tok(PxToken.Type.PLUS_ASSIGN, "+=", sLine, sCol) : tok(PxToken.Type.PLUS, "+", sLine, sCol);
+        case '*':
+                if (match('*')) return tok(PxToken.Type.POW, "**", sLine, sCol);
+                return match('=') ? tok(PxToken.Type.STAR_ASSIGN, "*=", sLine, sCol) : tok(PxToken.Type.STAR, "*", sLine, sCol);
         case '/': return match('=') ? tok(PxToken.Type.SLASH_ASSIGN, "/=", sLine, sCol) : tok(PxToken.Type.SLASH, "/", sLine, sCol);
         case '%': return match('=') ? tok(PxToken.Type.PERCENT_ASSIGN, "%=", sLine, sCol) : tok(PxToken.Type.PERCENT, "%", sLine, sCol);
         case '-':
-            if (match('>')) return tok(PxToken.Type.ARROW, "->", sLine, sCol);
+                if (match('-')) return tok(PxToken.Type.DEC, "--", sLine, sCol);
+                if (match('>')) return tok(PxToken.Type.ARROW, "->", sLine, sCol);
             if (match('=')) return tok(PxToken.Type.MINUS_ASSIGN, "-=", sLine, sCol);
             return tok(PxToken.Type.MINUS, "-", sLine, sCol);
         case '<':
