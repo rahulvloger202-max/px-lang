@@ -1,0 +1,51 @@
+{
+  "updatedAt": "2026-12-23T03:05:51Z",
+  "apps": [
+    {
+      "name": "PrimX-IDE",
+      "version": "v6.1",
+      "category": "IDEs",
+      "fileType": "APK",
+      "size": "30.04 MB",
+      "featured": true,
+      "isOfficial": true,
+      "iconUrl": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDggMTA4Ij48cGF0aCBkPSJNIDMwLDAgSCA3OCBDIDk0LjU2LDAgMTA4LDEzLjQ0IDEwOCwzMCBWIDc4IEMgMTA4LDk0LjU2IDk0LjU2LDEwOCA3OCwxMDggSCAzMCBDIDEzLjQ0LDEwOCAwLDk0LjU2IDAsNzggViAzMCBDIDAsMTMuNDQgMTMuNDQsMCAzMCwwIFoiIGZpbGw9IiMwMDAwMDAiLz48cGF0aCBkPSJNIDEyLDI4IGggMTIgbCA4LDggdiAxMiBNIDk2LDgwIGggLTEyIGwgLTgsLTggdiAtMTIgTSAyMCw4NSBsIDEwLC0xMCBoIDE1IE0gODgsMjMgbCAtMTAsMTAgaCAtMTUiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLW9wYWNpdHk9IjAuMiIvPjxwYXRoIGQ9Ik0gMjAsNDAgTCA4LDU0IEwgMjAsNjggTSA4OCw0MCBMIDEwMCw1NCBMIDg4LDY4IiBmaWxsPSJub25lIiBzdHJva2U9InJnYmEoMTI2LDIwMCwyMzAsMS4wMDApIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgc3Ryb2tlLW9wYWNpdHk9IjAuMTIiLz48cGF0aCBkPSJNIDQwLDI4IFEgMzAsMjggMzAsNDIgUSAzMCw0OSAyMyw1NCBRIDMwLDU5IDMwLDY2IFEgMzAsODAgNDAsODAiIGZpbGw9Im5vbmUiIHN0cm9rZT0icmdiYSgyNTUsOTYsNiwxLjAwMCkiIHN0cm9rZS13aWR0aD0iNyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PHBhdGggZD0iTSA2OCwyOCBRIDc4LDI4IDc4LDQyIFEgNzgsNDkgODUsNTQgUSA3OCw1OSA3OCw2NiBRIDc4LDgwIDY4LDgwIiBmaWxsPSJub25lIiBzdHJva2U9InJnYmEoNjcsMTc0LDgzLDEuMDAwKSIgc3Ryb2tlLXdpZHRoPSI3IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48cGF0aCBkPSJNIDYyLDI0IEwgNDYsODQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLXdpZHRoPSI4LjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==",
+      "screenshots": [],
+      "sha256": "",
+      "downloadUrl": "https://github.com/rahulvloger202-max/RK-Studio/releases/download/v6.1/app-release-6.1.apk",
+      "githubRepo": "rahulvloger202-max/RK-Studio",
+      "description": "Complete on-device Android IDE with custom Canvas code editor, offline ECJ/AAPT2/D8/apksigner APK builder, 100% Native com.primx Termux & APT terminal, Vector Icon Studio, Micro-Patch engine, and AI Copilot.",
+      "changelog": "v6.1: Native com.primx terminal & APT package repo support, fast 3-model AI Copilot, inline voice dictation, sharp 24x24 vector UI icons, and offline Java 17 ECJ compiler pipeline.",
+      "updatedAt": "2026-12-21T15:30:00.000Z",
+      "versions": [
+        {
+          "version": "v1.0.0",
+          "size": "",
+          "downloadUrl": "https://github.com/rahulvloger202-max/RK-Studio/releases/download/v1.0.0/PrimX-IDE-v1.0.apk",
+          "sha256": "",
+          "updatedAt": "2026-11-01T00:00:00Z"
+        }
+      ],
+      "id": "primx-ide"
+    },
+    {
+      "id": "primx-native-packages",
+      "name": "PrimX Native Termux & APT",
+      "version": "v1-native-arm64",
+      "category": "Termux",
+      "fileType": "ZIP",
+      "size": "aarch64",
+      "featured": false,
+      "isOfficial": true,
+      "iconUrl": "builtin:primx",
+      "screenshots": [],
+      "sha256": "",
+      "downloadUrl": "https://github.com/rahulvloger202-max/primx-packages/releases/tag/v1-native-arm64",
+      "githubRepo": "rahulvloger202-max/primx-packages",
+      "description": "100% Native com.primx Termux arm64 bootstrap (zero PRoot) and live apt-arm64 Debian package repository for PrimX-IDE.",
+      "changelog": "Live auto-synced: 388 native com.primx packages across 1 shard(s) (apt-arm64).",
+      "updatedAt": "2026-12-23T03:05:51Z",
+      "versions": []
+    }
+  ]
+}
