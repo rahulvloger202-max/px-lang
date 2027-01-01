@@ -9,9 +9,12 @@ public final class PxParserTables {
 
     public static String normalizeTarget(String raw) {
         if (raw == null) return null;
-        if ("app".equals(raw) || "android".equals(raw) || "aap".equals(raw)) return "app";
+        if ("app".equals(raw) || "android".equals(raw) || "aap".equals(raw) || "game".equals(raw) || "khel".equals(raw)) return "app";
         if ("web".equals(raw) || "website".equals(raw) || "site".equals(raw) || "jaal".equals(raw)) return "web";
-        if ("console".equals(raw) || "cli".equals(raw) || "script".equals(raw) || "terminal".equals(raw)) return "console";
+        if ("console".equals(raw) || "cli".equals(raw) || "script".equals(raw) || "terminal".equals(raw)
+                || "ai".equals(raw) || "ml".equals(raw) || "dimag".equals(raw)
+                || "db".equals(raw) || "database".equals(raw) || "khata".equals(raw)
+                || "tool".equals(raw) || "lib".equals(raw) || "library".equals(raw)) return "console";
         if ("server".equals(raw) || "api".equals(raw) || "seva".equals(raw)) return "server";
         if ("native".equals(raw) || "cpp".equals(raw) || "asli".equals(raw)) return "native";
         if ("desktop".equals(raw) || "pc".equals(raw) || "windows".equals(raw) || "linux".equals(raw) || "mac".equals(raw) || "macos".equals(raw)) return "desktop";
@@ -136,6 +139,7 @@ public final class PxParserTables {
         case SHL: case SHR: return 10;
         case PLUS: case MINUS: return 11;
         case STAR: case SLASH: case PERCENT: return 12;
+            case POW: return 13;
         default: return 0;
         }
     }
